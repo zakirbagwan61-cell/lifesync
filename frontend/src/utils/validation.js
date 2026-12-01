@@ -22,11 +22,15 @@ const formatNumber = (n) => new Intl.NumberFormat('en-IN').format(n)
 
 // How many digits after the decimal point a typed number has (1234.5 -> 1, 12.345 -> 3, 12 -> 0).
 // Works from the number's value, so float noise such as 1.15 * 100 never counts as an extra digit.
+// That noise grows with the number (8388608.46 * 100 is out by about 0.00000012), so the allowance
+// has to grow with it too. A real extra digit is far bigger than the allowance for any allowed amount.
 function decimalPlaces(value) {
   const n = Number(value)
   if (!Number.isFinite(n)) return 0
   for (let places = 0; places <= 6; places += 1) {
-    if (Math.abs(n * 10 ** places - Math.round(n * 10 ** places)) < 1e-7) return places
+    const scaled = n * 10 ** places
+    const noise = Math.max(1e-7, Math.abs(scaled) * Number.EPSILON * 4)
+    if (Math.abs(scaled - Math.round(scaled)) < noise) return places
   }
   return 7
 }
