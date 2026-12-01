@@ -51,7 +51,7 @@ backend/
 - "Today" follows the user's time zone, stored in the profile (default `Asia/Kolkata`).
 - Same required fields, lengths, categories, date limits (1900 to 2100) and amount limit (₹1 crore, two decimals) as the forms.
 - Clients cannot set the record owner, payment status or payment date through create or update requests.
-- Paying a recurring bill creates next month's bill. Reopening removes that copy only if it is unchanged.
+- Paying a recurring bill creates next month's bill. Reopening removes that copy only if it is unchanged. The backend identifies it by a stored link (see Phase 4), so a bill the user added is never removed.
 - Money totals are calculated in paise to avoid rounding errors.
 - Activity keeps the latest 200 entries per user.
 
@@ -82,9 +82,10 @@ backend/
 **Done when:** protected routes reject missing, expired and revoked tokens.
 
 ## Phase 4: Bills and payments
-- [ ] Create, read, update, delete under `/api/bills`, with status and category filters
-- [ ] `PATCH /:id/pay`, `PATCH /:id/reopen`, payment history
-- [ ] Monthly recurrence, safe against double payment; activity entries
+- [x] Create, read, update (`PATCH`), delete under `/api/bills`, with status and category filters
+- [x] `PATCH /:id/pay`, `PATCH /:id/reopen`, payment history at `/history`; repeating either returns `409`
+- [x] Monthly recurrence, safe against double payment; activity entries
+- [x] The next month's bill is linked to the paid one: only that bill can be removed on reopening, and paying again adds no copy while it exists. No bill is created after 2100.
 
 ## Phase 5: Documents
 - [ ] CRUD under `/api/documents`, type filter
@@ -157,7 +158,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 1 | Server foundation | Done, except the Atlas check |
 | 2 | Core and temporary storage | Done (temporary storage only) |
 | 3 | Authentication and users | Done (temporary storage only) |
-| 4 | Bills | Not started |
+| 4 | Bills | Done (temporary storage only) |
 | 5 | Documents | Not started |
 | 6 | Subscriptions | Not started |
 | 7 | Tasks and appointments | Not started |

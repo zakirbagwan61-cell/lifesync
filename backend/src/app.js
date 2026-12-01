@@ -1,11 +1,15 @@
 // Builds the Express app around a data store. It does not open a port, so tests can use it.
 import cors from 'cors';
 import express from 'express';
+import { createAuthenticate } from './middleware/authenticate.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createRateLimits } from './middleware/rateLimits.js';
 import { createAuthRouter } from './routes/authRoutes.js';
+import { createBillRouter } from './routes/billRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
+import { createActivityService } from './services/activityService.js';
 import { createAuthService } from './services/authService.js';
+import { createBillService } from './services/billService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
 
@@ -27,6 +31,9 @@ export function createApp({
     tokens: createTokenService({ secret: jwtSecret, clock }),
     passwords: createPasswordHasher({ rounds: hashRounds }),
   });
+  const authenticate = createAuthenticate(authService);
+  const activity = createActivityService({ store, clock });
+  const billService = createBillService({ store, activity, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -40,6 +47,7 @@ export function createApp({
     '/api/auth',
     createAuthRouter({ authService, rateLimits: createRateLimits(rateLimits) }),
   );
+  app.use('/api/bills', createBillRouter({ billService, authenticate }));
 
   // These two must stay last.
   app.use(notFound);

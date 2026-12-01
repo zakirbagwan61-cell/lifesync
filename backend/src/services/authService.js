@@ -3,8 +3,9 @@ import { COLLECTIONS } from '../data/collections.js';
 import { DuplicateError } from '../data/errors.js';
 import { DEFAULT_TIME_ZONE } from '../utils/dates.js';
 import { HttpError } from '../utils/httpError.js';
+import { requireActiveUser, unauthorized } from './session.js';
 
-export const unauthorized = () => new HttpError(401, 'UNAUTHORIZED', 'Please sign in again');
+export { unauthorized };
 
 // Only these fields ever leave the server: never the password hash or session version.
 export const toPublicUser = ({ id, name, email, timeZone, createdAt }) => ({
@@ -17,13 +18,6 @@ export const toPublicUser = ({ id, name, email, timeZone, createdAt }) => ({
 
 export function createAuthService({ store, passwords, tokens }) {
   const startSession = (user) => ({ ...tokens.issue(user), user: toPublicUser(user) });
-
-  // The signed-in user, provided their session has not been ended in the meantime.
-  async function currentUser({ userId, version }, users = store.repos.users) {
-    const user = await users.findById(userId);
-    if (!user || user.tokenVersion !== version) throw unauthorized();
-    return user;
-  }
 
   async function confirmPassword(user, password, field) {
     if (!(await passwords.verify(password, user.passwordHash))) {
@@ -92,7 +86,7 @@ export function createAuthService({ store, passwords, tokens }) {
     },
 
     async changePassword(session, { currentPassword, newPassword }) {
-      const user = await currentUser(session);
+      const user = await requireActiveUser(store.repos.users, session);
       await confirmPassword(user, currentPassword, 'currentPassword');
       const passwordHash = await passwords.hash(newPassword);
       const updated = await store.repos.users.update(
@@ -105,9 +99,10 @@ export function createAuthService({ store, passwords, tokens }) {
 
     async deleteAccount(session, { password }) {
       // Hashing is slow, so it happens before the transaction rather than inside it.
-      await confirmPassword(await currentUser(session), password, 'password');
+      const account = await requireActiveUser(store.repos.users, session);
+      await confirmPassword(account, password, 'password');
       await store.transaction(async (repos) => {
-        const user = await currentUser(session, repos.users);
+        const user = await requireActiveUser(repos.users, session);
         for (const name of COLLECTIONS) await repos[name].deleteMany(user.id);
         await repos.users.delete(user.id);
       });
