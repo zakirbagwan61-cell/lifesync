@@ -1,5 +1,6 @@
 // HTTP behaviour of the app, using the temporary in-memory store.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { describe, test } from 'node:test';
 import express from 'express';
@@ -8,6 +9,7 @@ import { createMemoryStore } from '../src/data/memory/memoryStore.js';
 import { createErrorHandler } from '../src/middleware/errorHandler.js';
 
 const ALLOWED = 'http://localhost:5173';
+const jwtSecret = randomBytes(32).toString('hex');
 
 function silentLogger() {
   const lines = [];
@@ -25,7 +27,13 @@ async function serve(t, app) {
 function startApp(t, options = {}) {
   return serve(
     t,
-    createApp({ store: createMemoryStore(), corsOrigins: [ALLOWED], ...options }),
+    createApp({
+      store: createMemoryStore(),
+      jwtSecret,
+      hashRounds: 4,
+      corsOrigins: [ALLOWED],
+      ...options,
+    }),
   );
 }
 
@@ -74,8 +82,9 @@ describe('GET /api/health', () => {
     assert.equal(logger.lines.length, 0);
   });
 
-  test('cannot be built without a store', () => {
+  test('cannot be built without a store or a token secret', () => {
     assert.throws(() => createApp(), /needs a data store/);
+    assert.throws(() => createApp({ store: createMemoryStore() }), /token secret/);
   });
 });
 

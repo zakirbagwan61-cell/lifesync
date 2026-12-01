@@ -29,6 +29,7 @@ describe('loadConfig', () => {
       dataStore: 'memory',
       mongoUri: null,
       corsOrigins: ['http://localhost:5173'],
+      jwtSecret: null,
     });
   });
 
@@ -39,8 +40,10 @@ describe('loadConfig', () => {
       DATA_STORE: ' mongo ',
       MONGODB_URI: ` ${URI} `,
       CORS_ORIGINS: 'http://localhost:5173/, https://app.example.com',
+      JWT_SECRET: ` ${'s'.repeat(32)} `,
     });
 
+    assert.equal(config.jwtSecret, 's'.repeat(32));
     assert.equal(config.nodeEnv, 'production');
     assert.equal(config.port, 8080);
     assert.equal(config.dataStore, 'mongo');
@@ -85,6 +88,16 @@ describe('loadConfig', () => {
     for (const value of bad) assertRejected({ ...MONGO, MONGODB_URI: value }, 'MONGODB_URI');
   });
 
+  test('requires JWT_SECRET in production', () => {
+    assertRejected({ ...MONGO, NODE_ENV: 'production' }, 'JWT_SECRET');
+    assertRejected({ ...MONGO, NODE_ENV: 'production', JWT_SECRET: '  ' }, 'JWT_SECRET');
+  });
+
+  test('rejects a short JWT_SECRET without printing it', () => {
+    assertRejected({ JWT_SECRET: 'fake-password' }, 'JWT_SECRET');
+    assertRejected({ JWT_SECRET: 's'.repeat(31) }, 'JWT_SECRET');
+  });
+
   test('rejects a bad PORT', () => {
     for (const value of ['abc', '0', '70000', '50.5', '-1']) {
       assertRejected({ PORT: value }, 'PORT');
@@ -108,13 +121,15 @@ describe('.env.example', () => {
     assert.deepEqual(Object.keys(example).sort(), [
       'CORS_ORIGINS',
       'DATA_STORE',
+      'JWT_SECRET',
       'MONGODB_URI',
       'NODE_ENV',
       'PORT',
     ]);
   });
 
-  test('works as it is, with temporary storage', () => {
+  test('works as it is, with temporary storage and no stored secret', () => {
+    assert.equal(example.JWT_SECRET, '');
     assert.equal(loadConfig(example).dataStore, 'memory');
   });
 

@@ -1,4 +1,5 @@
 // Entry point: load settings, open the data store, then start listening.
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { createApp } from './app.js';
@@ -54,8 +55,15 @@ function start() {
     );
   }
 
+  if (!config.jwtSecret) {
+    console.warn(
+      'JWT_SECRET is not set: using a temporary one. Everyone is signed out when the server restarts.',
+    );
+  }
+
   const app = createApp({
     store,
+    jwtSecret: config.jwtSecret ?? randomBytes(48).toString('base64url'),
     corsOrigins: config.corsOrigins,
     showStack: config.nodeEnv === 'development',
   });

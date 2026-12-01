@@ -9,6 +9,14 @@
 //   update(ownerId, id, changes, { expect })   -> record, or null if missing or `expect` no longer matches
 //   delete(ownerId, id)                        -> deleted record or null
 //   deleteMany(ownerId, where)                 -> number deleted
+//
+// The users repository is different, because accounts have no owner. Email addresses are unique
+// (callers pass them already lowercased), and a taken one raises DuplicateError.
+//   create(data)                    -> user
+//   findById(id)                    -> user or null
+//   findByEmail(email)              -> user or null
+//   update(id, changes, { expect }) -> user, or null if missing or `expect` no longer matches
+//   delete(id)                      -> deleted user or null
 
 // Set by the repository itself. Values supplied by a caller are ignored.
 const PROTECTED_FIELDS = ['id', 'userId', 'createdAt', 'updatedAt'];

@@ -1,7 +1,7 @@
 // One collection kept in a Map. TEMPORARY: everything here is lost when the process stops.
 import { checkFilter, cleanData, requireOwner } from '../repositoryRules.js';
 
-const matches = (record, where) =>
+export const matches = (record, where) =>
   Object.entries(where).every(([name, value]) => record[name] === value);
 
 // `getTable` returns the current Map. `run` decides when an operation may execute.

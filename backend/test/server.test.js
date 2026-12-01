@@ -1,6 +1,7 @@
 // Starts the real server process. No database is contacted; connection strings here are fake.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { describe, test } from 'node:test';
@@ -18,6 +19,7 @@ const environment = (overrides) => ({
   DATA_STORE: 'memory',
   CORS_ORIGINS: 'http://localhost:5173',
   MONGODB_URI: '',
+  JWT_SECRET: '',
   ...overrides,
 });
 
@@ -87,6 +89,41 @@ describe('server startup', () => {
     assert.equal(data.storage, 'memory');
     assert.equal(data.persistent, false);
     assert.match(server.output(), /WARNING: using temporary in-memory storage/);
+  });
+
+  test('supports a full sign-up, sign-in and sign-out without logging secrets', async (t) => {
+    const server = await startServer(t);
+    const password = randomBytes(18).toString('base64url');
+    const call = async (method, path, body, token) => {
+      const res = await fetch(`${server.base}/api/auth${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body && JSON.stringify(body),
+      });
+      return { status: res.status, ...(await res.json()) };
+    };
+    const email = 'startup@example.test';
+
+    const registered = await call('POST', '/register', { name: 'Test', email, password });
+    const loggedIn = await call('POST', '/login', { email, password });
+    const { token } = loggedIn.data;
+
+    assert.equal(registered.status, 201);
+    assert.equal((await call('GET', '/me', undefined, token)).data.user.email, email);
+    assert.equal((await call('POST', '/logout', undefined, token)).status, 200);
+    assert.equal((await call('GET', '/me', undefined, token)).status, 401);
+    assert.match(server.output(), /JWT_SECRET is not set: using a temporary one/);
+    for (const secret of [password, token, registered.data.token]) {
+      assert.ok(!server.output().includes(secret));
+    }
+  });
+
+  test('stops on a short JWT_SECRET without printing it', async () => {
+    const result = await runToExit({ JWT_SECRET: SECRET });
+    assertSafeFailure(result, /JWT_SECRET must be at least 32 characters/);
   });
 
   test('ignores a connection string in memory mode and never prints it', async (t) => {

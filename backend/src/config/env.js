@@ -1,5 +1,6 @@
 // Reads and checks the environment variables the server needs.
 // Error messages name the variable but never print its value, because it may be a secret.
+import { MIN_SECRET_LENGTH } from '../utils/tokens.js';
 
 const NODE_ENVS = ['development', 'production', 'test'];
 const DATA_STORES = ['memory', 'mongo']; // memory is temporary: a restart erases it
@@ -64,6 +65,19 @@ function readMongoUri(value) {
   return uri;
 }
 
+// Returns null when no secret is set outside production: the server then makes a temporary one.
+function readJwtSecret(value, nodeEnv) {
+  const secret = value?.trim();
+  if (!secret) {
+    if (nodeEnv === 'production') throw new ConfigError('JWT_SECRET is required in production.');
+    return null;
+  }
+  if (secret.length < MIN_SECRET_LENGTH) {
+    throw new ConfigError(`JWT_SECRET must be at least ${MIN_SECRET_LENGTH} characters long.`);
+  }
+  return secret;
+}
+
 function readCorsOrigins(value) {
   const entries = (value?.trim() || DEFAULT_CORS_ORIGINS)
     .split(',')
@@ -92,5 +106,6 @@ export function loadConfig(env = process.env) {
     // In memory mode the connection string is not read at all.
     mongoUri: dataStore === 'mongo' ? readMongoUri(env.MONGODB_URI) : null,
     corsOrigins: readCorsOrigins(env.CORS_ORIGINS),
+    jwtSecret: readJwtSecret(env.JWT_SECRET, nodeEnv),
   };
 }

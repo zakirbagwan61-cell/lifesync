@@ -3,9 +3,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { COLLECTIONS } from '../collections.js';
 import { createMemoryRepository } from './memoryRepository.js';
+import { createMemoryUserRepository } from './memoryUserRepository.js';
 
 export function createMemoryStore({ clock = () => new Date(), generateId = randomUUID } = {}) {
-  let tables = new Map(COLLECTIONS.map((name) => [name, new Map()]));
+  let tables = new Map([...COLLECTIONS, 'users'].map((name) => [name, new Map()]));
 
   // Operations wait in one line, so nothing can slip into the middle of a transaction.
   let queue = Promise.resolve();
@@ -25,13 +26,15 @@ export function createMemoryStore({ clock = () => new Date(), generateId = rando
     }
   }
 
-  const buildRepositories = (run) =>
-    Object.fromEntries(
-      COLLECTIONS.map((name) => [
-        name,
-        createMemoryRepository({ getTable: () => tables.get(name), run, clock, generateId }),
-      ]),
-    );
+  const buildRepositories = (run) => {
+    const options = (name) => ({ getTable: () => tables.get(name), run, clock, generateId });
+    return {
+      ...Object.fromEntries(
+        COLLECTIONS.map((name) => [name, createMemoryRepository(options(name))]),
+      ),
+      users: createMemoryUserRepository(options('users')),
+    };
+  };
 
   const repos = buildRepositories(async (operation) => {
     assertNotInTransaction();

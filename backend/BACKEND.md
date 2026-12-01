@@ -74,10 +74,10 @@ backend/
 **Done when:** the server runs without MongoDB and the tests pass.
 
 ## Phase 3: Authentication and users
-- [ ] Register, log in, log out, read and update profile (name, time zone), change password, delete account
-- [ ] Passwords stored only as `bcryptjs` hashes (8 characters minimum, 72 bytes maximum)
-- [ ] 1-day login token sent in the `Authorization` header; logout and password change end all sessions
-- [ ] Authentication middleware, generic login errors, rate limits on login and registration
+- [x] Register, log in, log out, read and update profile (name, time zone), change password, delete account (with password confirmation)
+- [x] Passwords stored only as `bcryptjs` hashes (8 characters minimum, 72 bytes maximum)
+- [x] 1-day login token sent in the `Authorization` header; logout and password change end all sessions
+- [x] Authentication middleware, generic login errors, rate limits on login, registration, password change and account deletion
 
 **Done when:** protected routes reject missing, expired and revoked tokens.
 
@@ -156,7 +156,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 |---|---|---|
 | 1 | Server foundation | Done, except the Atlas check |
 | 2 | Core and temporary storage | Done (temporary storage only) |
-| 3 | Authentication and users | Not started |
+| 3 | Authentication and users | Done (temporary storage only) |
 | 4 | Bills | Not started |
 | 5 | Documents | Not started |
 | 6 | Subscriptions | Not started |
