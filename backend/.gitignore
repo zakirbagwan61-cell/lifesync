@@ -1,0 +1,10 @@
+# Secrets: never commit these. Only .env.example (placeholders) may be committed.
+.env*
+*.env
+!.env.example
+*.pem
+*.key
+
+# Dependencies and logs
+node_modules/
+*.log

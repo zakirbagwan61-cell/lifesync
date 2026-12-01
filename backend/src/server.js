@@ -1,0 +1,73 @@
+// Entry point: load settings, open the data store, then start listening.
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { createApp } from './app.js';
+import { ConfigError, loadConfig } from './config/env.js';
+import { createStore } from './data/createStore.js';
+import { redact } from './utils/redact.js';
+
+const HOST = '127.0.0.1'; // reachable from this computer only
+const SHUTDOWN_TIMEOUT_MS = 5_000;
+
+function fail(message) {
+  console.error(redact(message));
+  process.exit(1);
+}
+
+function handleShutdown(server, store) {
+  let closing = false;
+  const shutdown = async () => {
+    if (closing) return;
+    closing = true;
+    console.log('Shutting down');
+    // Do not hang forever if something refuses to close.
+    setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
+    server.close();
+    try {
+      await store.close();
+      process.exit(0);
+    } catch (error) {
+      fail(`Could not close the data store: ${error.name}`);
+    }
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+function start() {
+  // backend/.env, wherever the command is run from. Existing environment variables win.
+  dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
+
+  let config;
+  let store;
+  try {
+    config = loadConfig();
+    store = createStore(config);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    fail(`Configuration error: ${error.message}`);
+  }
+
+  if (!store.persistent) {
+    console.warn(
+      'WARNING: using temporary in-memory storage. All data is lost when the server restarts.',
+    );
+  }
+
+  const app = createApp({
+    store,
+    corsOrigins: config.corsOrigins,
+    showStack: config.nodeEnv === 'development',
+  });
+  const server = app.listen(config.port, HOST, (error) => {
+    if (error) fail(`Could not start the server: ${error.code ?? error.name}`);
+    console.log(`API listening on http://${HOST}:${config.port}`);
+  });
+  handleShutdown(server, store);
+}
+
+// Last-resort handlers so an unexpected crash cannot print a connection string.
+process.on('uncaughtException', (error) => fail(`Unexpected error: ${error?.name}: ${error?.message}`));
+process.on('unhandledRejection', (error) => fail(`Unhandled rejection: ${error?.name}: ${error?.message}`));
+
+start();

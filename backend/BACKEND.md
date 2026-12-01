@@ -1,129 +1,169 @@
 # LifeSync Backend: Phase-wise Plan
 
-**Assumed stack (change before Phase 1 if you prefer another):** Node.js + Express, MongoDB with Mongoose, JWT authentication, bcrypt, dotenv, cors.
-Your spec lists Supabase or Firebase as the future backend. If you pick one of those instead, Phases 1 and 2 shrink a lot (auth and DB come built in), and the later phases become schema and security-rule work.
+**Stack:** Node.js + Express. MongoDB Atlas with Mongoose is added last (Phase 13).
 
-**Rule:** one phase at a time. Backend phase N pairs with frontend phase N (see `../frontend/FRONTEND.md`). The frontend keeps using localStorage until Phase 10 of the frontend plan.
+**Approach:** build every feature first on a temporary in-memory data layer, then swap in MongoDB without changing routes, controllers or services.
+
+> **Temporary storage is not persistence.** Until Phase 13 is complete, **all backend data is lost when the server restarts**, and the backend must not be used for real data.
+
+**Rule:** one phase at a time, each ending with passing tests. The frontend keeps using LocalStorage; connecting it to this API is separate frontend work. Backend phase numbers no longer pair with frontend phase numbers.
 
 ---
 
-## Folder structure (final)
+## Architecture
+
+```
+route -> auth + validation -> controller -> service (rules) -> repository -> storage
+                                                                              |- memory (now)
+                                                                              '- MongoDB (Phase 13)
+```
+
+- Only repositories touch stored data. They are asynchronous, use text IDs and limit every record to its owner.
+- Steps that must succeed or fail together run in `store.transaction(...)`. MongoDB may retry a transaction, so the work inside it must be safe to run again.
+- The shared repository tests (`test-support/repositoryContract.js`) must pass for memory and, later, MongoDB.
+- `DATA_STORE=memory` is the default and is refused when `NODE_ENV=production`.
+
+## Folder structure
+
+Files are created only in the phase that needs them.
 
 ```
 backend/
 ├── package.json
 ├── .env.example
-└── src/
-    ├── server.js            starts the server and connects to the DB
-    ├── app.js               express app, middleware, route mounting
-    ├── config/db.js         database connection
-    ├── models/              User, Bill, Document, Subscription, Task, Appointment, Activity
-    ├── controllers/         one per module (the logic)
-    ├── routes/              one per module (the URLs)
-    ├── middleware/          auth.js, errorHandler.js, validate.js
-    └── utils/               dates, recurring-bill logic
+├── src/
+│   ├── server.js            starts the server
+│   ├── app.js               Express app, middleware, route mounting
+│   ├── config/              environment variables, database connection
+│   ├── data/                storage interface, memory/ now, mongo/ in Phase 13
+│   ├── services/            business rules
+│   ├── controllers/         one per module: request in, response out
+│   ├── routes/              one per module: the URLs
+│   ├── middleware/          validation, authentication, errors
+│   ├── validation/          shared field rules
+│   └── utils/               dates and other helpers
+├── test-support/            tests shared between storage implementations
+└── test/
 ```
 
-Files are created only in the phase that needs them.
+## Rules that must match the frontend
+
+- "Today" follows the user's time zone, stored in the profile (default `Asia/Kolkata`).
+- Same required fields, lengths, categories, date limits (1900 to 2100) and amount limit (₹1 crore, two decimals) as the forms.
+- Clients cannot set the record owner, payment status or payment date through create or update requests.
+- Paying a recurring bill creates next month's bill. Reopening removes that copy only if it is unchanged.
+- Money totals are calculated in paise to avoid rounding errors.
+- Activity keeps the latest 200 entries per user.
 
 ---
 
 ## Phase 1: Server foundation
-- [ ] `npm init`, install express, mongoose, cors, dotenv, nodemon
-- [ ] `server.js`, `app.js`, DB connection, `.env.example`
-- [ ] Health route `GET /api/health`
-- [ ] Central error handler and a consistent JSON response shape
-- [ ] CORS configured for the Vite dev origin
+- [x] Express app, environment checks, CORS, central error handler, consistent JSON responses
+- [x] `GET /api/health` and automated tests
+- [x] MongoDB connection helpers (`config/db.js`), kept for Phase 13
+- [ ] Live Atlas connection check (moved to Phase 13)
 
-**Done when:** the server starts, connects to the DB, and the health route responds.
+## Phase 2: Core and temporary storage
+- [x] `DATA_STORE` setting, refused in production when set to memory
+- [x] Repository interface, memory implementation, transactions and shared tests
+- [x] Validation framework with per-field error messages
+- [x] Time-zone aware date helpers
+- [x] Activity recording service
+- [x] Health route reports the storage type and that it is temporary
 
-## Phase 2: Authentication & users
-- [ ] `User` model (name, email, hashed password)
-- [ ] `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
-- [ ] bcrypt hashing, JWT issue and verify
-- [ ] `auth` middleware, so every later route is scoped to `req.user`
-- [ ] Input validation
+**Done when:** the server runs without MongoDB and the tests pass.
 
-**Done when:** a user can register, log in and call a protected route.
+## Phase 3: Authentication and users
+- [ ] Register, log in, log out, read and update profile (name, time zone), change password, delete account
+- [ ] Passwords stored only as `bcryptjs` hashes (8 characters minimum, 72 bytes maximum)
+- [ ] 1-day login token sent in the `Authorization` header; logout and password change end all sessions
+- [ ] Authentication middleware, generic login errors, rate limits on login and registration
 
-## Phase 3: Bills & Payments API
-- [ ] `Bill` model (title, category, amount, dueDate, status, recurring, paidAt, user)
-- [ ] CRUD: `GET/POST /api/bills`, `GET/PUT/DELETE /api/bills/:id`
-- [ ] `PATCH /api/bills/:id/pay`: marks paid and creates the next month's bill if recurring
-- [ ] Query filters (status, category), plus payment history endpoint
-- [ ] Users can only access their own records
+**Done when:** protected routes reject missing, expired and revoked tokens.
 
-## Phase 4: Documents API
-- [ ] `Document` model (type, number, issueDate, expiryDate, notes, user)
-- [ ] CRUD endpoints
-- [ ] Computed `expiryStatus` (valid, expiring, expired) in responses
+## Phase 4: Bills and payments
+- [ ] Create, read, update, delete under `/api/bills`, with status and category filters
+- [ ] `PATCH /:id/pay`, `PATCH /:id/reopen`, payment history
+- [ ] Monthly recurrence, safe against double payment; activity entries
 
-## Phase 5: Subscriptions API
-- [ ] `Subscription` model (name, cost, cycle, nextRenewal, autoRenew, user)
-- [ ] CRUD endpoints
-- [ ] `GET /api/subscriptions/summary`: monthly, yearly and normalized totals
+## Phase 5: Documents
+- [ ] CRUD under `/api/documents`, type filter
+- [ ] Computed expiry status (valid, expiring within 60 days, expired); activity entries
 
-## Phase 6: Tasks & Appointments API
-- [ ] `Task` model (title, priority, deadline, completed)
-- [ ] `Appointment` model (title, date, time, location)
-- [ ] CRUD endpoints for both, with filters (pending, completed, date range)
+## Phase 6: Subscriptions
+- [ ] CRUD under `/api/subscriptions`, `PATCH /:id/renew`
+- [ ] `/summary`: monthly and yearly totals, renewing soon; activity entries
 
-## Phase 7: Dashboard, Reminders, Activity API
-- [ ] `Activity` model, written automatically on create, update, delete, pay and complete
-- [ ] `GET /api/activity` with type filter and pagination, plus clear history
-- [ ] `GET /api/reminders`: upcoming, overdue and completed, derived from all modules
-- [ ] `PATCH /api/reminders/snooze`: stores snooze-until per source item
-- [ ] `GET /api/dashboard`: one call returning stats, upcoming payments, expiry alerts and today's items
+## Phase 7: Tasks and appointments
+- [ ] CRUD under `/api/tasks` and `/api/appointments`
+- [ ] `PATCH /:id/complete` and `/:id/reopen`, status and priority filters, frontend sorting; activity entries
 
-## Phase 8: Calendar & Search API
-- [ ] `GET /api/calendar?from=&to=`: all dated items in a range, tagged by type
-- [ ] `GET /api/search?q=&type=`: search across all modules
+## Phase 8: Activity and reminders
+- [ ] `GET` and `DELETE /api/activity` with type filter
+- [ ] `GET /api/reminders` (overdue, upcoming, snoozed, completed) and `/reminders/attention`
+- [ ] Snooze and unsnooze under `/api/reminders/snoozes`; remove old snoozes
 
-## Phase 9: Hardening
-- [ ] Rate limiting, helmet, request-size limits
-- [ ] Complete validation and error messages
-- [ ] Pagination on list endpoints
-- [ ] Indexes on `user` and date fields
-- [ ] Basic tests for auth, bills and recurring logic
-- [ ] API documentation (README with endpoint list)
+## Phase 9: Dashboard
+- [ ] `/api/dashboard`: summary figures, expiry alerts, recent activity
+- [ ] `/dashboard/insights`: spending, productivity, finances, recommendations
+- [ ] `/dashboard/charts`: spending by month and category, bill status, tasks by month
 
-## Phase 10: Future enhancements
-- [ ] Secure document file uploads and storage
-- [ ] Scheduled jobs for due-date, expiry and renewal notifications (email or push)
-- [ ] Real-time notifications
-- [ ] User settings and personalization
-- [ ] Cloud sync across devices, and import of the old localStorage data
-- [ ] Deployment (server and managed database)
+## Phase 10: Calendar and search
+- [ ] `GET /api/calendar?from=&to=`
+- [ ] `GET /api/search?q=&type=`, ranked suggestions, masked document numbers
+
+## Phase 11: Data management
+- [ ] `POST /api/data/sample`, `POST /api/data/reset` (new accounts start empty)
+- [ ] `POST /api/data/import`: one-time LocalStorage import; invalid imports change nothing
+
+## Phase 12: Hardening
+- [ ] Security headers, rate and size limits, per-user record limits, optional pagination
+- [ ] Cross-user access tests, linting, API guide, README update, backend CI
+
+## Phase 13: MongoDB integration
+- [ ] Rotate the database password; add the connection string to `backend/.env`
+- [ ] Mongoose models, indexes, MongoDB repositories and transactions
+- [ ] Encrypt document numbers at rest
+- [ ] Shared repository tests and live Atlas checks, including health, shutdown and reconnection
+
+## Not in this plan
+
+File uploads, email or push notifications, real-time updates, password-reset and verification emails, and deployment.
 
 ---
 
-## API summary (final)
+## API summary
 
 | Area | Base path |
 |---|---|
-| Auth | `/api/auth` |
+| Health | `/api/health` |
+| Auth and profile | `/api/auth` |
 | Bills | `/api/bills` |
 | Documents | `/api/documents` |
 | Subscriptions | `/api/subscriptions` |
 | Tasks | `/api/tasks` |
 | Appointments | `/api/appointments` |
-| Reminders | `/api/reminders` |
 | Activity | `/api/activity` |
+| Reminders | `/api/reminders` |
 | Dashboard | `/api/dashboard` |
 | Calendar | `/api/calendar` |
 | Search | `/api/search` |
+| Data management | `/api/data` |
 
-## Phase / module status
+## Phase status
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1 | Server foundation | Not started |
-| 2 | Auth & users | Not started |
-| 3 | Bills | Not started |
-| 4 | Documents | Not started |
-| 5 | Subscriptions | Not started |
-| 6 | Tasks & Appointments | Not started |
-| 7 | Dashboard, Reminders, Activity | Not started |
-| 8 | Calendar & Search | Not started |
-| 9 | Hardening | Not started |
-| 10 | Future enhancements | Not started |
+| 1 | Server foundation | Done, except the Atlas check |
+| 2 | Core and temporary storage | Done (temporary storage only) |
+| 3 | Authentication and users | Not started |
+| 4 | Bills | Not started |
+| 5 | Documents | Not started |
+| 6 | Subscriptions | Not started |
+| 7 | Tasks and appointments | Not started |
+| 8 | Activity and reminders | Not started |
+| 9 | Dashboard | Not started |
+| 10 | Calendar and search | Not started |
+| 11 | Data management | Not started |
+| 12 | Hardening | Not started |
+| 13 | MongoDB integration | Not started |
