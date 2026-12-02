@@ -103,8 +103,11 @@ backend/
 - [x] **Concurrency in temporary storage:** the memory store runs transactions one after another. Two renew requests sent at the same time are therefore serialized, and each advances the date by one cycle (two cycles in total). Nothing is lost or duplicated. The renewal still saves with `expect: { nextRenewal }`, so a changed date gives `409 SUBSCRIPTION_CHANGED`; with memory storage this only happens if the date changes between the read and the save. The `expect` check is kept for the future MongoDB repository.
 
 ## Phase 7: Tasks and appointments
-- [ ] CRUD under `/api/tasks` and `/api/appointments`
-- [ ] `PATCH /:id/complete` and `/:id/reopen`, status and priority filters, frontend sorting; activity entries
+- [x] CRUD (`PATCH` for updates) under `/api/tasks` and `/api/appointments`, as two separate modules; the server sets `completed` and `completedAt`
+- [x] `PATCH /:id/complete` and `/:id/reopen` for each; repeating either returns `409` (`TASK_ALREADY_COMPLETED`, `TASK_NOT_COMPLETED`, `APPOINTMENT_ALREADY_COMPLETED`, `APPOINTMENT_NOT_COMPLETED`)
+- [x] Status filter (`pending` includes overdue, `overdue`, `completed`; no filter returns everything) and, for tasks, a priority filter; sorted as the frontend does (tasks: deadline then priority; appointments: date then time)
+- [x] Computed `dueState` (completed, overdue, soon within 2 days including today, pending) from the user's time zone; an appointment is overdue by its date only, never its time; activity entries
+- [x] A completed item can still be edited and stays completed; `completedAt` is a date in the user's time zone
 
 ## Phase 8: Activity and reminders
 - [ ] `GET` and `DELETE /api/activity` with type filter
@@ -170,7 +173,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 4 | Bills | Done (temporary storage only) |
 | 5 | Documents | Done (temporary storage only) |
 | 6 | Subscriptions | Done (temporary storage only) |
-| 7 | Tasks and appointments | Not started |
+| 7 | Tasks and appointments | Done (temporary storage only) |
 | 8 | Activity and reminders | Not started |
 | 9 | Dashboard | Not started |
 | 10 | Calendar and search | Not started |

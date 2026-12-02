@@ -4,16 +4,20 @@ import express from 'express';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createRateLimits } from './middleware/rateLimits.js';
+import { createAppointmentRouter } from './routes/appointmentRoutes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createBillRouter } from './routes/billRoutes.js';
 import { createDocumentRouter } from './routes/documentRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
 import { createSubscriptionRouter } from './routes/subscriptionRoutes.js';
+import { createTaskRouter } from './routes/taskRoutes.js';
 import { createActivityService } from './services/activityService.js';
+import { createAppointmentService } from './services/appointmentService.js';
 import { createAuthService } from './services/authService.js';
 import { createBillService } from './services/billService.js';
 import { createDocumentService } from './services/documentService.js';
 import { createSubscriptionService } from './services/subscriptionService.js';
+import { createTaskService } from './services/taskService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
 
@@ -40,6 +44,8 @@ export function createApp({
   const billService = createBillService({ store, activity, clock });
   const documentService = createDocumentService({ store, activity, clock });
   const subscriptionService = createSubscriptionService({ store, activity, clock });
+  const taskService = createTaskService({ store, activity, clock });
+  const appointmentService = createAppointmentService({ store, activity, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -58,6 +64,11 @@ export function createApp({
   app.use(
     '/api/subscriptions',
     createSubscriptionRouter({ subscriptionService, authenticate }),
+  );
+  app.use('/api/tasks', createTaskRouter({ taskService, authenticate }));
+  app.use(
+    '/api/appointments',
+    createAppointmentRouter({ appointmentService, authenticate }),
   );
 
   // These two must stay last.
