@@ -110,9 +110,10 @@ backend/
 - [x] A completed item can still be edited and stays completed; `completedAt` is a date in the user's time zone
 
 ## Phase 8: Activity and reminders
-- [ ] `GET` and `DELETE /api/activity` with type filter
-- [ ] `GET /api/reminders` (overdue, upcoming, snoozed, completed) and `/reminders/attention`
-- [ ] Snooze and unsnooze under `/api/reminders/snoozes`; remove old snoozes
+- [x] `GET /api/activity` (newest first, `?type=` filter) and `DELETE /api/activity`, which clears the whole history (no type scope) after confirming the session is still valid; clearing is not recorded
+- [x] `GET /api/reminders` (overdue, upcoming, snoozed, completed with `counts`; completed capped at the 50 most recent; `?kind=` filter) and `GET /api/reminders/attention` (`today`, `week`, `overdue`, `all`). Reminders are worked out on every request, never stored. Lead time is 30 days, 60 for documents. Details are structured `meta` fields; a document number or notes never appear.
+- [x] `GET /api/reminders/snoozes`, `PUT /api/reminders/snoozes/:reminderId` with `{ days }` (only 1, 3, 7 or 30; snoozing again replaces the earlier snooze) and `DELETE` (`404 SNOOZE_NOT_FOUND` if not snoozed). Only an overdue or upcoming reminder can be snoozed (`409 REMINDER_NOT_SNOOZABLE`); a missing or another user's item is `404 REMINDER_NOT_FOUND`. Snoozes are not recorded in the activity history.
+- [x] Ended snoozes and snoozes of deleted items are ignored on reads and removed whenever a snooze is added or removed
 
 ## Phase 9: Dashboard
 - [ ] `/api/dashboard`: summary figures, expiry alerts, recent activity
@@ -136,6 +137,7 @@ backend/
 - [ ] Mongoose models, indexes, MongoDB repositories and transactions
 - [ ] Encrypt document numbers at rest
 - [ ] Shared repository tests and live Atlas checks, including health, shutdown and reconnection
+- [ ] A unique index on a user's snooze `reminderId` (the memory store gets uniqueness from serialized transactions)
 - [ ] Atomic compare-and-swap: `expect` becomes one atomic conditional update in the MongoDB repository, and the shared repository contract verifies it, including with a date field as the expected value
 - [ ] A real concurrent subscription renewal test using the `nextRenewal` expected value: exactly one request returns 200 and the other returns `409 SUBSCRIPTION_CHANGED`; the date advances exactly one cycle and the history has one `renewed` entry. The test must force the two requests to overlap, and will need a MongoDB setup that supports transactions. Not required before Phase 13.
 
@@ -174,7 +176,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 5 | Documents | Done (temporary storage only) |
 | 6 | Subscriptions | Done (temporary storage only) |
 | 7 | Tasks and appointments | Done (temporary storage only) |
-| 8 | Activity and reminders | Not started |
+| 8 | Activity and reminders | Done (temporary storage only) |
 | 9 | Dashboard | Not started |
 | 10 | Calendar and search | Not started |
 | 11 | Data management | Not started |

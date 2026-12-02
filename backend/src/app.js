@@ -4,11 +4,13 @@ import express from 'express';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createRateLimits } from './middleware/rateLimits.js';
+import { createActivityRouter } from './routes/activityRoutes.js';
 import { createAppointmentRouter } from './routes/appointmentRoutes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createBillRouter } from './routes/billRoutes.js';
 import { createDocumentRouter } from './routes/documentRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
+import { createReminderRouter } from './routes/reminderRoutes.js';
 import { createSubscriptionRouter } from './routes/subscriptionRoutes.js';
 import { createTaskRouter } from './routes/taskRoutes.js';
 import { createActivityService } from './services/activityService.js';
@@ -17,6 +19,7 @@ import { createAuthService } from './services/authService.js';
 import { createBillService } from './services/billService.js';
 import { createDocumentService } from './services/documentService.js';
 import { createSubscriptionService } from './services/subscriptionService.js';
+import { createReminderService } from './services/reminderService.js';
 import { createTaskService } from './services/taskService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
@@ -46,6 +49,7 @@ export function createApp({
   const subscriptionService = createSubscriptionService({ store, activity, clock });
   const taskService = createTaskService({ store, activity, clock });
   const appointmentService = createAppointmentService({ store, activity, clock });
+  const reminderService = createReminderService({ store, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -70,6 +74,8 @@ export function createApp({
     '/api/appointments',
     createAppointmentRouter({ appointmentService, authenticate }),
   );
+  app.use('/api/activity', createActivityRouter({ activity, authenticate }));
+  app.use('/api/reminders', createReminderRouter({ reminderService, authenticate }));
 
   // These two must stay last.
   app.use(notFound);

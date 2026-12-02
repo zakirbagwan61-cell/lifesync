@@ -1,5 +1,6 @@
 // The activity history: what the user changed, newest first, limited to the latest entries.
 // Other services call record() whenever they change something.
+import { requireActiveUser } from './session.js';
 
 export const MAX_ACTIVITY = 200;
 export const ACTIVITY_TYPES = ['bill', 'document', 'subscription', 'task', 'appointment'];
@@ -54,5 +55,13 @@ export function createActivityService({ store, clock = () => new Date() }) {
 
     // Returns how many entries were removed.
     clear: (ownerId) => store.repos.activity.deleteMany(ownerId),
+
+    // The same, for a request: it first confirms the session is still valid, so a logout or account
+    // deletion that happens during the request cannot clear anything.
+    clearHistory: (session) =>
+      store.transaction(async (repos) => {
+        const user = await requireActiveUser(repos.users, session);
+        return repos.activity.deleteMany(user.id);
+      }),
   };
 }
