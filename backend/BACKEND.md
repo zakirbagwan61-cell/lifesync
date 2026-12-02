@@ -94,8 +94,13 @@ backend/
 - [ ] Document numbers are unencrypted in temporary storage until Phase 13
 
 ## Phase 6: Subscriptions
-- [ ] CRUD under `/api/subscriptions`, `PATCH /:id/renew`
-- [ ] `/summary`: monthly and yearly totals, renewing soon; activity entries
+- [x] CRUD (`PATCH` for updates) under `/api/subscriptions`, with a billing-cycle filter; fields `name`, `cost`, `cycle`, `nextRenewal`, `autoRenew` as in the frontend
+- [x] `PATCH /:id/renew` moves the date forward by exactly one cycle (one month or twelve), however overdue; past 2100 it returns `409 SUBSCRIPTION_RENEWAL_LIMIT`; the response includes `previousRenewal` for Undo
+- [x] Computed `renewalState` (overdue, today, soon within 7 days, upcoming), `daysUntilRenewal`, `monthlyCost`, `yearlyCost`, from the user's time zone
+- [x] `/summary`: monthly and yearly totals (in paise, rounded once), totals per cycle, renewing within 7 days, overdue count; activity entries
+- [x] `autoRenew` is only a stored flag. Nothing renews by itself, because there is no scheduler.
+- [ ] Month-end dates can drift (31 Jan renews to 28 Feb, then 28 Mar), as in the frontend
+- [x] **Concurrency in temporary storage:** the memory store runs transactions one after another. Two renew requests sent at the same time are therefore serialized, and each advances the date by one cycle (two cycles in total). Nothing is lost or duplicated. The renewal still saves with `expect: { nextRenewal }`, so a changed date gives `409 SUBSCRIPTION_CHANGED`; with memory storage this only happens if the date changes between the read and the save. The `expect` check is kept for the future MongoDB repository.
 
 ## Phase 7: Tasks and appointments
 - [ ] CRUD under `/api/tasks` and `/api/appointments`
@@ -128,6 +133,8 @@ backend/
 - [ ] Mongoose models, indexes, MongoDB repositories and transactions
 - [ ] Encrypt document numbers at rest
 - [ ] Shared repository tests and live Atlas checks, including health, shutdown and reconnection
+- [ ] Atomic compare-and-swap: `expect` becomes one atomic conditional update in the MongoDB repository, and the shared repository contract verifies it, including with a date field as the expected value
+- [ ] A real concurrent subscription renewal test using the `nextRenewal` expected value: exactly one request returns 200 and the other returns `409 SUBSCRIPTION_CHANGED`; the date advances exactly one cycle and the history has one `renewed` entry. The test must force the two requests to overlap, and will need a MongoDB setup that supports transactions. Not required before Phase 13.
 
 ## Not in this plan
 
@@ -162,7 +169,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 3 | Authentication and users | Done (temporary storage only) |
 | 4 | Bills | Done (temporary storage only) |
 | 5 | Documents | Done (temporary storage only) |
-| 6 | Subscriptions | Not started |
+| 6 | Subscriptions | Done (temporary storage only) |
 | 7 | Tasks and appointments | Not started |
 | 8 | Activity and reminders | Not started |
 | 9 | Dashboard | Not started |

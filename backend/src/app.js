@@ -8,10 +8,12 @@ import { createAuthRouter } from './routes/authRoutes.js';
 import { createBillRouter } from './routes/billRoutes.js';
 import { createDocumentRouter } from './routes/documentRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
+import { createSubscriptionRouter } from './routes/subscriptionRoutes.js';
 import { createActivityService } from './services/activityService.js';
 import { createAuthService } from './services/authService.js';
 import { createBillService } from './services/billService.js';
 import { createDocumentService } from './services/documentService.js';
+import { createSubscriptionService } from './services/subscriptionService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
 
@@ -37,6 +39,7 @@ export function createApp({
   const activity = createActivityService({ store, clock });
   const billService = createBillService({ store, activity, clock });
   const documentService = createDocumentService({ store, activity, clock });
+  const subscriptionService = createSubscriptionService({ store, activity, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -52,6 +55,10 @@ export function createApp({
   );
   app.use('/api/bills', createBillRouter({ billService, authenticate }));
   app.use('/api/documents', createDocumentRouter({ documentService, authenticate }));
+  app.use(
+    '/api/subscriptions',
+    createSubscriptionRouter({ subscriptionService, authenticate }),
+  );
 
   // These two must stay last.
   app.use(notFound);
