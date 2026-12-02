@@ -6,10 +6,12 @@ import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createRateLimits } from './middleware/rateLimits.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createBillRouter } from './routes/billRoutes.js';
+import { createDocumentRouter } from './routes/documentRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
 import { createActivityService } from './services/activityService.js';
 import { createAuthService } from './services/authService.js';
 import { createBillService } from './services/billService.js';
+import { createDocumentService } from './services/documentService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
 
@@ -34,6 +36,7 @@ export function createApp({
   const authenticate = createAuthenticate(authService);
   const activity = createActivityService({ store, clock });
   const billService = createBillService({ store, activity, clock });
+  const documentService = createDocumentService({ store, activity, clock });
 
   const app = express();
   app.disable('x-powered-by');
@@ -48,6 +51,7 @@ export function createApp({
     createAuthRouter({ authService, rateLimits: createRateLimits(rateLimits) }),
   );
   app.use('/api/bills', createBillRouter({ billService, authenticate }));
+  app.use('/api/documents', createDocumentRouter({ documentService, authenticate }));
 
   // These two must stay last.
   app.use(notFound);

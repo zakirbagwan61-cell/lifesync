@@ -88,8 +88,10 @@ backend/
 - [x] The next month's bill is linked to the paid one: only that bill can be removed on reopening, and paying again adds no copy while it exists. No bill is created after 2100.
 
 ## Phase 5: Documents
-- [ ] CRUD under `/api/documents`, type filter
-- [ ] Computed expiry status (valid, expiring within 60 days, expired); activity entries
+- [x] CRUD (`PATCH` for updates) under `/api/documents`, with a type filter; the owner gets the full document number
+- [x] Computed `expiryStatus` (valid, expiring within 60 days including today, expired) and `daysUntilExpiry`, from the user's time zone; activity entries
+- [x] An update checks the dates as they will be after the change; empty dates and notes are `""`
+- [ ] Document numbers are unencrypted in temporary storage until Phase 13
 
 ## Phase 6: Subscriptions
 - [ ] CRUD under `/api/subscriptions`, `PATCH /:id/renew`
@@ -159,7 +161,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 2 | Core and temporary storage | Done (temporary storage only) |
 | 3 | Authentication and users | Done (temporary storage only) |
 | 4 | Bills | Done (temporary storage only) |
-| 5 | Documents | Not started |
+| 5 | Documents | Done (temporary storage only) |
 | 6 | Subscriptions | Not started |
 | 7 | Tasks and appointments | Not started |
 | 8 | Activity and reminders | Not started |
