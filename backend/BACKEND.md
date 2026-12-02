@@ -116,9 +116,10 @@ backend/
 - [x] Ended snoozes and snoozes of deleted items are ignored on reads and removed whenever a snooze is added or removed
 
 ## Phase 9: Dashboard
-- [ ] `/api/dashboard`: summary figures, expiry alerts, recent activity
-- [ ] `/dashboard/insights`: spending, productivity, finances, recommendations
-- [ ] `/dashboard/charts`: spending by month and category, bill status, tasks by month
+- [x] `GET /api/dashboard`: summary figures (pending bills and amount outstanding, subscriptions per month, document alert count, tasks due today and overdue), up to 5 document expiry alerts with the full count, the 6 newest activity entries, and `hasAnyData`
+- [x] `GET /api/dashboard/insights`: spending (this month against last month, by month paid), productivity, finances, and at most 4 recommendations in a fixed order. Recommendations are data (`id`, `tone`, `kind`, `data`); the client writes the wording and chooses where each links.
+- [x] `GET /api/dashboard/charts`: spending by month (last 6 months), categories (`paid` and `all` together), bill status (counts, amounts, outstanding), tasks by month (3 months back, 2 ahead). Months are `YYYY-MM`; the windows are fixed, as in the frontend.
+- [x] Everything is read-only and worked out from the user's records on each request, in whole paise and the user's time zone. No document number or notes appear. No query fields are accepted.
 
 ## Phase 10: Calendar and search
 - [ ] `GET /api/calendar?from=&to=`
@@ -177,7 +178,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 6 | Subscriptions | Done (temporary storage only) |
 | 7 | Tasks and appointments | Done (temporary storage only) |
 | 8 | Activity and reminders | Done (temporary storage only) |
-| 9 | Dashboard | Not started |
+| 9 | Dashboard | Done (temporary storage only) |
 | 10 | Calendar and search | Not started |
 | 11 | Data management | Not started |
 | 12 | Hardening | Not started |
