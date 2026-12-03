@@ -133,8 +133,17 @@ backend/
 - [ ] Every request reads all of the user's records; record limits and rate limits come in Phase 12
 
 ## Phase 11: Data management
-- [ ] `POST /api/data/sample`, `POST /api/data/reset` (new accounts start empty)
-- [ ] `POST /api/data/import`: one-time LocalStorage import; invalid imports change nothing
+- [x] `POST /api/data/sample`: the frontend's sample set, dated from the user's today, only while the account has no records in the five modules (`409 DATA_NOT_EMPTY`). It adds no activity. New accounts start empty
+- [x] `POST /api/data/reset` with `{ password }`: deletes all records, activity and snoozes. The account, login and import marker stay. Failed passwords share the limit used for password changes and account deletion
+- [x] `POST /api/data/import`: `{ version: 1, bills, documents, subscriptions, tasks, appointments, activity, snoozes }`. One successful import per account (`409 DATA_ALREADY_IMPORTED`), only while it has no records; at least one record is needed
+- [x] An invalid import changes nothing: records follow the form rules, finished bills and tasks need their date, IDs are unique per list, and errors name positions (at most 50 field messages on any route)
+- [x] Records get new IDs in their original order; history and snoozes are rewritten to match, replacing any left over. Snoozes are skipped (and counted) if their reminder does not exist, they have ended, or they are more than 31 days ahead; a malformed snooze rejects the import
+- [x] Limits: 1 MB body (login is checked before it is read), 1,000 records per list, 200 activity entries, 5,000 snoozes, 10 import attempts per 15 minutes
+- [x] The saved display name and theme are not imported. Data management actions are not recorded in the activity history
+- [ ] **Imported recurring bills are not linked** (LocalStorage has no link): reopening a paid one leaves next month's bill, and paying it again adds a second copy
+- [ ] The frontend fills LocalStorage with sample records on the first visit, so an import may include them; the server cannot tell them apart
+- [ ] One invalid saved record blocks the whole import until it is corrected
+- [ ] Import is not a migration until Phase 13: a restart erases the data, so the LocalStorage copy must be kept
 
 ## Phase 12: Hardening
 - [ ] Security headers, rate and size limits, per-user record limits, optional pagination
@@ -147,6 +156,7 @@ backend/
 - [ ] Keep search working with encrypted numbers: the repository must give the search service the readable number, or part-number search must be redesigned
 - [ ] Shared repository tests and live Atlas checks, including health, shutdown and reconnection
 - [ ] A unique index on a user's snooze `reminderId` (the memory store gets uniqueness from serialized transactions)
+- [ ] Data management under MongoDB: import and reset stay all-or-nothing and safe to retry, large imports fit within transaction limits, and a second import or a record created at the same time cannot slip past the "empty account" and "imported once" checks
 - [ ] Atomic compare-and-swap: `expect` becomes one atomic conditional update in the MongoDB repository, and the shared repository contract verifies it, including with a date field as the expected value
 - [ ] A real concurrent subscription renewal test using the `nextRenewal` expected value: exactly one request returns 200 and the other returns `409 SUBSCRIPTION_CHANGED`; the date advances exactly one cycle and the history has one `renewed` entry. The test must force the two requests to overlap, and will need a MongoDB setup that supports transactions. Not required before Phase 13.
 
@@ -188,6 +198,6 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 8 | Activity and reminders | Done (temporary storage only) |
 | 9 | Dashboard | Done (temporary storage only) |
 | 10 | Calendar and search | Done (temporary storage only) |
-| 11 | Data management | Not started |
+| 11 | Data management | Done (temporary storage only) |
 | 12 | Hardening | Not started |
 | 13 | MongoDB integration | Not started |

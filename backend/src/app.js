@@ -10,6 +10,7 @@ import { createAuthRouter } from './routes/authRoutes.js';
 import { createBillRouter } from './routes/billRoutes.js';
 import { createCalendarRouter } from './routes/calendarRoutes.js';
 import { createDashboardRouter } from './routes/dashboardRoutes.js';
+import { createDataRouter } from './routes/dataRoutes.js';
 import { createDocumentRouter } from './routes/documentRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
 import { createReminderRouter } from './routes/reminderRoutes.js';
@@ -22,6 +23,7 @@ import { createAuthService } from './services/authService.js';
 import { createBillService } from './services/billService.js';
 import { createCalendarService } from './services/calendarService.js';
 import { createDashboardService } from './services/dashboardService.js';
+import { createDataService } from './services/dataService.js';
 import { createDocumentService } from './services/documentService.js';
 import { createSubscriptionService } from './services/subscriptionService.js';
 import { createReminderService } from './services/reminderService.js';
@@ -59,19 +61,20 @@ export function createApp({
   const dashboardService = createDashboardService({ store, activity, clock });
   const calendarService = createCalendarService({ store, clock });
   const searchService = createSearchService({ store });
+  const dataService = createDataService({ store, authService, clock });
+  const limits = createRateLimits(rateLimits);
 
   const app = express();
   app.disable('x-powered-by');
 
   // Only the listed browser origins may read responses. No cookies are allowed.
   app.use(cors({ origin: corsOrigins }));
+  // Data management comes first because it reads its own bodies: import accepts a larger one.
+  app.use('/api/data', createDataRouter({ dataService, authenticate, rateLimits: limits }));
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/health', createHealthRouter(store));
-  app.use(
-    '/api/auth',
-    createAuthRouter({ authService, rateLimits: createRateLimits(rateLimits) }),
-  );
+  app.use('/api/auth', createAuthRouter({ authService, rateLimits: limits }));
   app.use('/api/bills', createBillRouter({ billService, authenticate }));
   app.use('/api/documents', createDocumentRouter({ documentService, authenticate }));
   app.use(

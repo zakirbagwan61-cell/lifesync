@@ -85,6 +85,12 @@ export function createAuthService({ store, passwords, tokens }) {
       return toPublicUser(user);
     },
 
+    // For other actions that must be confirmed with the password, such as resetting the data.
+    async verifyPassword(session, password) {
+      const user = await requireActiveUser(store.repos.users, session);
+      await confirmPassword(user, password, 'password');
+    },
+
     async changePassword(session, { currentPassword, newPassword }) {
       const user = await requireActiveUser(store.repos.users, session);
       await confirmPassword(user, currentPassword, 'currentPassword');

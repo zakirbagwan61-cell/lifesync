@@ -7,7 +7,8 @@ const MINUTE = 60 * 1000;
 export const DEFAULT_RATE_LIMITS = {
   login: { windowMs: 15 * MINUTE, limit: 10 }, // failed attempts
   register: { windowMs: 60 * MINUTE, limit: 10 }, // all attempts
-  confirmPassword: { windowMs: 15 * MINUTE, limit: 5 }, // failed password changes and deletions
+  confirmPassword: { windowMs: 15 * MINUTE, limit: 5 }, // failed password confirmations
+  dataImport: { windowMs: 15 * MINUTE, limit: 10 }, // all attempts
 };
 
 export function createRateLimits(overrides = {}) {
@@ -27,5 +28,6 @@ export function createRateLimits(overrides = {}) {
     login: limiter({ ...settings.login, skipSuccessfulRequests: true }),
     register: limiter(settings.register),
     confirmPassword: limiter({ ...settings.confirmPassword, skipSuccessfulRequests: true }),
+    dataImport: limiter(settings.dataImport),
   };
 }

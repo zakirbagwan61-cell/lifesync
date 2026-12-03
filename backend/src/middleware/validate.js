@@ -3,6 +3,8 @@
 import { HttpError } from '../utils/httpError.js';
 
 const PARTS = ['params', 'query', 'body'];
+// A large invalid request, such as an import, must not produce an equally large answer.
+export const MAX_FIELD_MESSAGES = 50;
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -37,7 +39,7 @@ export function validate(rules) {
         400,
         'VALIDATION_ERROR',
         'Please check the highlighted fields',
-        Object.fromEntries(fields),
+        Object.fromEntries([...fields].slice(0, MAX_FIELD_MESSAGES)),
       );
     }
     req.validated = validated;

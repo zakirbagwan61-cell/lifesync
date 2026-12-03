@@ -509,6 +509,7 @@ describe('rate limits', () => {
       login: { windowMs: 15 * minutes, limit: 10 },
       register: { windowMs: 60 * minutes, limit: 10 },
       confirmPassword: { windowMs: 15 * minutes, limit: 5 },
+      dataImport: { windowMs: 15 * minutes, limit: 10 },
     });
   });
 
