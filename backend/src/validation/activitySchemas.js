@@ -6,6 +6,3 @@ import { oneOf } from './fields.js';
 export const activityListQuery = z.strictObject({
   type: oneOf('Type', ACTIVITY_TYPES).optional(),
 });
-
-// Clearing takes no input at all.
-export const noQuery = z.strictObject({});

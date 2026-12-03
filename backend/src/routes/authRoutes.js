@@ -15,12 +15,6 @@ export function createAuthRouter({ authService, rateLimits }) {
   const controller = createAuthController(authService);
   const authenticate = createAuthenticate(authService);
 
-  // Account responses hold tokens and personal details, so nothing may cache them.
-  router.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
-
   // Rate limits run before any password hashing.
   router.post(
     '/register',
@@ -30,8 +24,8 @@ export function createAuthRouter({ authService, rateLimits }) {
   );
   router.post('/login', rateLimits.login, validate({ body: loginBody }), controller.login);
 
-  router.post('/logout', authenticate, controller.logout);
-  router.get('/me', authenticate, controller.getProfile);
+  router.post('/logout', authenticate, validate(), controller.logout);
+  router.get('/me', authenticate, validate(), controller.getProfile);
   router.patch('/me', authenticate, validate({ body: profileBody }), controller.updateProfile);
   router.put(
     '/password',

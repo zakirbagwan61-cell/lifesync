@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import express from 'express';
 import { z } from 'zod';
 import { createErrorHandler } from '../src/middleware/errorHandler.js';
-import { validate } from '../src/middleware/validate.js';
+import { MAX_FIELD_NAME, validate } from '../src/middleware/validate.js';
 import {
   flag,
   money,
@@ -86,6 +86,18 @@ describe('field rules', () => {
     assert.equal(check(flag('Auto-renew'), 'yes'), 'Auto-renew must be true or false');
   });
 
+  test('text refuses control characters other than tabs and line breaks', () => {
+    const rule = optionalText('Notes', 50);
+
+    for (const good of ['a\tb', 'line one\nline two\r\nline three', 'Café ₹ 😀 مرحبا']) {
+      assert.equal(check(rule, good), null, JSON.stringify(good));
+    }
+    for (const code of [0x00, 0x07, 0x08, 0x1b, 0x1f, 0x7f, 0x85, 0x9b]) {
+      const value = `a${String.fromCharCode(code)}b`;
+      assert.equal(check(rule, value), 'Notes contains characters that are not allowed', String(code));
+    }
+  });
+
   test('a partial update never fills in fields that were not sent', () => {
     const update = z.strictObject({ title: requiredText('Title', 20), done: flag('Done') }).partial();
     assert.deepEqual(update.parse({}), {});
@@ -148,6 +160,48 @@ describe('validate middleware', () => {
     assert.equal(error.fields.amount, 'Amount must be greater than 0');
     assert.equal(error.fields.userId, 'Unknown field');
     assert.ok(!text.includes('secret-'));
+  });
+
+  test('cuts long unknown field names short', async (t) => {
+    const post = await serve(t);
+    const long = 'k'.repeat(50_000);
+    const { status, text } = await post(
+      `/items/1?${'q'.repeat(2_000)}=1`,
+      JSON.stringify({ title: 'Rent', amount: 5, [long]: 1, short: 1 }),
+    );
+
+    assert.equal(status, 400);
+    assert.deepEqual(Object.keys(JSON.parse(text).error.fields).sort(), [
+      `${'k'.repeat(MAX_FIELD_NAME)}…`,
+      `${'q'.repeat(MAX_FIELD_NAME)}…`,
+      'short',
+    ]);
+    assert.ok(text.length < 1_000);
+  });
+
+  test('without rules, accepts no query or body fields', async (t) => {
+    const app = express();
+    app.use(express.json());
+    app.post('/none', validate(), (req, res) => res.json(req.validated));
+    app.use(createErrorHandler({ logger: { error() {} } }));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const post = async (path, body) => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+        method: 'POST',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body,
+      });
+      return { status: res.status, ...(await res.json()) };
+    };
+
+    for (const body of [undefined, '{}']) {
+      assert.deepEqual(await post('/none', body), { status: 200, query: {}, body: {} });
+    }
+    assert.equal((await post('/none?a=1')).error.fields.a, 'Unknown field');
+    assert.equal((await post('/none', '{"b":1}')).error.fields.b, 'Unknown field');
+    assert.equal((await post('/none', '[]')).error.message, 'Request body must be a JSON object');
   });
 
   test('requires a JSON object as the body', async (t) => {

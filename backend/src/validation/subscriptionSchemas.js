@@ -29,9 +29,6 @@ export const updateSubscriptionBody = z
   })
   .refine((body) => Object.keys(body).length > 0, 'Send at least one field to change');
 
-// Renewing takes no input at all.
-export const emptyBody = z.strictObject({});
-
 export const subscriptionParams = z.strictObject({
   id: z.string().min(1).max(100, 'Subscription id is too long'),
 });

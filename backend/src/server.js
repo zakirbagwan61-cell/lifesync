@@ -6,9 +6,9 @@ import { createApp } from './app.js';
 import { ConfigError, loadConfig } from './config/env.js';
 import { createStore } from './data/createStore.js';
 import { redact } from './utils/redact.js';
+import { SHUTDOWN_TIMEOUT_MS, applyServerTimeouts, shutDown } from './utils/serverLifecycle.js';
 
 const HOST = '127.0.0.1'; // reachable from this computer only
-const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 function fail(message) {
   console.error(redact(message));
@@ -23,12 +23,11 @@ function handleShutdown(server, store) {
     console.log('Shutting down');
     // Do not hang forever if something refuses to close.
     setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
-    server.close();
     try {
-      await store.close();
+      await shutDown({ server, store });
       process.exit(0);
     } catch (error) {
-      fail(`Could not close the data store: ${error.name}`);
+      fail(`Could not shut down cleanly: ${error.name}`);
     }
   };
   process.on('SIGINT', shutdown);
@@ -66,11 +65,13 @@ function start() {
     jwtSecret: config.jwtSecret ?? randomBytes(48).toString('base64url'),
     corsOrigins: config.corsOrigins,
     showStack: config.nodeEnv === 'development',
+    production: config.nodeEnv === 'production',
   });
   const server = app.listen(config.port, HOST, (error) => {
     if (error) fail(`Could not start the server: ${error.code ?? error.name}`);
     console.log(`API listening on http://${HOST}:${config.port}`);
   });
+  applyServerTimeouts(server);
   handleShutdown(server, store);
 }
 

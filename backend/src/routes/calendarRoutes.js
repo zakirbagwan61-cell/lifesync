@@ -7,11 +7,7 @@ export function createCalendarRouter({ calendarService, authenticate }) {
   const router = Router();
   const controller = createCalendarController(calendarService);
 
-  // The calendar is personal, so nothing may cache it. Every route here requires a login.
-  router.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
+  // Every route here requires a login.
   router.use(authenticate);
 
   router.get('/', validate({ query: calendarQuery }), controller.events);

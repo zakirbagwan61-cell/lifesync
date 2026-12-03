@@ -27,8 +27,6 @@ export const updateAppointmentBody = z
   })
   .refine((body) => Object.keys(body).length > 0, 'Send at least one field to change');
 
-export const emptyBody = z.strictObject({});
-
 export const appointmentParams = z.strictObject({
   id: z.string().min(1).max(100, 'Appointment id is too long'),
 });

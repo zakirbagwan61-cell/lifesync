@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { createDataController } from '../controllers/dataController.js';
 import { validate } from '../middleware/validate.js';
-import { importBody, noInputBody, resetBody } from '../validation/dataSchemas.js';
+import { importBody, resetBody } from '../validation/dataSchemas.js';
 
 export const IMPORT_BODY_LIMIT = '1mb';
 const BODY_LIMIT = '100kb'; // the same as the rest of the API
@@ -14,24 +14,10 @@ export function createDataRouter({ dataService, authenticate, rateLimits }) {
   const readBody = express.json({ limit: BODY_LIMIT });
   const readImport = express.json({ limit: IMPORT_BODY_LIMIT });
 
-  // These answers are personal, so nothing may cache them. Every route here requires a login.
-  router.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
+  // Every route here requires a login.
   router.use(authenticate);
 
-  // A missing body is fine for sample data; any field in it is rejected.
-  const noInput = [
-    readBody,
-    (req, _res, next) => {
-      req.body ??= {};
-      next();
-    },
-    validate({ body: noInputBody }),
-  ];
-
-  router.post('/sample', noInput, controller.sample);
+  router.post('/sample', readBody, validate(), controller.sample);
   router.post(
     '/reset',
     rateLimits.confirmPassword,

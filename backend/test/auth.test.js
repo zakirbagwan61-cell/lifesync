@@ -323,6 +323,22 @@ describe('profile', () => {
     assert.deepEqual((await call('GET', '/me', { token })).data.user, zoned.data.user);
   });
 
+  test('accepts time zone names but not offsets', async (t) => {
+    const { call, register } = await setup(t);
+    const { token } = await register();
+    const patch = (timeZone) => call('PATCH', '/me', { token, body: { timeZone } });
+
+    for (const name of ['UTC', 'Etc/GMT+5', 'America/Port-au-Prince']) {
+      assert.equal((await patch(name)).status, 200, name);
+    }
+    for (const offset of ['+05:30', '-08:00', '+0530', '-08', '\u221205:00']) {
+      const res = await patch(offset);
+      assert.equal(res.status, 400, offset);
+      assert.match(res.error.fields.timeZone, /Asia\/Kolkata/);
+    }
+    assert.equal((await call('GET', '/me', { token })).data.user.timeZone, 'America/Port-au-Prince');
+  });
+
   test('rejects bad values, empty updates and fields that cannot change', async (t) => {
     const { call, register } = await setup(t);
     const { token, user } = await register();
@@ -489,7 +505,8 @@ describe('keeping users apart', () => {
     const byAddress = await call('GET', `/me?userId=${ben.user.id}`, { token: asha.token });
 
     assert.equal(sneaky.status, 400);
-    assert.equal(byAddress.data.user.id, asha.user.id);
+    assert.equal(byAddress.status, 400);
+    assert.equal((await call('GET', '/me', { token: asha.token })).data.user.id, asha.user.id);
     await call('PATCH', '/me', { token: asha.token, body: { name: 'Asha Two' } });
     assert.equal((await call('GET', '/me', { token: ben.token })).data.user.name, 'Ben');
   });

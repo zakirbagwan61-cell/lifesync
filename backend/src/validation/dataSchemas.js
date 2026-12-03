@@ -17,9 +17,6 @@ export const MAX_IMPORT_RECORDS = 1000; // per list
 export const MAX_IMPORT_SNOOZES = 5000;
 export const MAX_ACTIVITY_TITLE = 200;
 
-// Sample data takes no input.
-export const noInputBody = z.strictObject({});
-
 // Reset is confirmed with the password, exactly like deleting the account.
 export const resetBody = deleteAccountBody;
 

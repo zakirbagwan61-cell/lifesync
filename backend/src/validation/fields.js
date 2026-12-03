@@ -14,11 +14,18 @@ const typeMessage = (label, kind) => ({
     issue.input === undefined ? `${label} is required` : `${label} must be ${kind}`,
 });
 
+// Control characters, such as NUL or the terminal's escape, are refused. Tabs and line breaks are not.
+const CONTROL_CHARACTER = /(?![\t\n\r])\p{Cc}/u;
+
 const text = (label, maxLength) =>
   z
     .string(typeMessage(label, 'text'))
     .trim()
-    .max(maxLength, `${label} cannot be longer than ${maxLength} characters`);
+    .max(maxLength, `${label} cannot be longer than ${maxLength} characters`)
+    .refine(
+      (value) => !CONTROL_CHARACTER.test(value),
+      `${label} contains characters that are not allowed`,
+    );
 
 export const requiredText = (label, maxLength) =>
   text(label, maxLength).min(1, `${label} is required`);

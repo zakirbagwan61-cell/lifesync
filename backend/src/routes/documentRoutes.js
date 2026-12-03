@@ -12,11 +12,7 @@ export function createDocumentRouter({ documentService, authenticate }) {
   const router = Router();
   const controller = createDocumentController(documentService);
 
-  // Documents hold personal details, so nothing may cache them. Every route here requires a login.
-  router.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
+  // Every route here requires a login.
   router.use(authenticate);
 
   router.get('/', validate({ query: documentListQuery }), controller.list);

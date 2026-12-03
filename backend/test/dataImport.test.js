@@ -33,6 +33,45 @@ const inTransactions = (change) => (store) => ({
 });
 
 describe('POST /api/data/import', () => {
+  test('refuses control characters, naming the record, and saves nothing', async (t) => {
+    const { signUp } = await startDataApp(t);
+    const asha = await signUp();
+    const data = localStorageData();
+    data.tasks[1].title = 'File\u0000taxes';
+    data.documents[0].notes = '\u001b[31mred';
+    data.activity[0].title = 'bell\u0007';
+
+    const res = await asha.import(data);
+
+    assert.equal(res.status, 400, res.text);
+    assert.deepEqual(Object.keys(res.error.fields).sort(), [
+      'activity.0.title',
+      'documents.0.notes',
+      'tasks.1.title',
+    ]);
+    assert.deepEqual(await asha.counts(), NOTHING);
+  });
+
+  test('accepts tabs and line breaks', async (t) => {
+    const { signUp } = await startDataApp(t);
+    const asha = await signUp();
+    const data = localStorageData();
+    data.documents[0].notes = 'one\n\ttwo\r\nthree';
+
+    assert.equal((await asha.import(data)).status, 201);
+    assert.equal((await asha.stored('documents'))[0].notes, 'one\n\ttwo\r\nthree');
+  });
+
+  test('gives a short answer to a very long unknown field name', async (t) => {
+    const { signUp } = await startDataApp(t);
+    const asha = await signUp();
+
+    const res = await asha.import({ ...localStorageData(), ['k'.repeat(900_000)]: 1 });
+
+    assert.equal(res.status, 400);
+    assert.ok(res.text.length < 500);
+  });
+
   test('imports every kind and reports the counts', async (t) => {
     const { signUp, logs } = await startDataApp(t);
     const asha = await signUp();

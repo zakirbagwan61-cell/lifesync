@@ -4,6 +4,7 @@ import express from 'express';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createRateLimits } from './middleware/rateLimits.js';
+import { createSecurityHeaders } from './middleware/securityHeaders.js';
 import { createActivityRouter } from './routes/activityRoutes.js';
 import { createAppointmentRouter } from './routes/appointmentRoutes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
@@ -32,6 +33,9 @@ import { createTaskService } from './services/taskService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
 
+// So that a browser frontend can tell how long to wait after "too many attempts".
+const EXPOSED_HEADERS = ['RateLimit', 'RateLimit-Policy', 'Retry-After'];
+
 // `clock`, `hashRounds` and `rateLimits` exist so that tests can control them.
 export function createApp({
   store,
@@ -39,6 +43,7 @@ export function createApp({
   corsOrigins = [],
   logger = console,
   showStack = false,
+  production = false,
   clock,
   hashRounds,
   rateLimits,
@@ -67,8 +72,10 @@ export function createApp({
   const app = express();
   app.disable('x-powered-by');
 
+  // First, so that every answer carries them, errors and preflight answers included.
+  app.use(createSecurityHeaders({ production }));
   // Only the listed browser origins may read responses. No cookies are allowed.
-  app.use(cors({ origin: corsOrigins }));
+  app.use(cors({ origin: corsOrigins, exposedHeaders: EXPOSED_HEADERS }));
   // Data management comes first because it reads its own bodies: import accepts a larger one.
   app.use('/api/data', createDataRouter({ dataService, authenticate, rateLimits: limits }));
   app.use(express.json({ limit: '100kb' }));

@@ -5,8 +5,6 @@ import { oneOf } from './fields.js';
 
 export const reminderQuery = z.strictObject({ kind: oneOf('Kind', REMINDER_KINDS).optional() });
 
-export const noQuery = z.strictObject({});
-
 // "bill-123": the kind, a dash, then the id of the item.
 export const snoozeParams = z.strictObject({
   reminderId: z

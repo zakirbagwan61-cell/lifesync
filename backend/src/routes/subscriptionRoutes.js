@@ -3,7 +3,6 @@ import { createSubscriptionController } from '../controllers/subscriptionControl
 import { validate } from '../middleware/validate.js';
 import {
   createSubscriptionBody,
-  emptyBody,
   subscriptionListQuery,
   subscriptionParams,
   updateSubscriptionBody,
@@ -13,26 +12,13 @@ export function createSubscriptionRouter({ subscriptionService, authenticate }) 
   const router = Router();
   const controller = createSubscriptionController(subscriptionService);
 
-  // Subscriptions are personal, so nothing may cache them. Every route here requires a login.
-  router.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
+  // Every route here requires a login.
   router.use(authenticate);
-
-  // For actions that take no input: a missing body is fine, any field in it is rejected.
-  const noInput = [
-    (req, _res, next) => {
-      req.body ??= {};
-      next();
-    },
-    validate({ params: subscriptionParams, body: emptyBody }),
-  ];
 
   router.get('/', validate({ query: subscriptionListQuery }), controller.list);
   router.post('/', validate({ body: createSubscriptionBody }), controller.create);
   // Must come before "/:id", or "summary" would be read as a subscription id.
-  router.get('/summary', validate({ query: emptyBody }), controller.summary);
+  router.get('/summary', validate(), controller.summary);
   router.get('/:id', validate({ params: subscriptionParams }), controller.get);
   router.patch(
     '/:id',
@@ -40,7 +26,7 @@ export function createSubscriptionRouter({ subscriptionService, authenticate }) 
     controller.update,
   );
   router.delete('/:id', validate({ params: subscriptionParams }), controller.remove);
-  router.patch('/:id/renew', noInput, controller.renew);
+  router.patch('/:id/renew', validate({ params: subscriptionParams }), controller.renew);
 
   return router;
 }

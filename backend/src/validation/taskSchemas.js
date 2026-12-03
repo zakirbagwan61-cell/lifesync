@@ -21,9 +21,6 @@ export const updateTaskBody = z
   })
   .refine((body) => Object.keys(body).length > 0, 'Send at least one field to change');
 
-// Completing and reopening take no input at all.
-export const emptyBody = z.strictObject({});
-
 export const taskParams = z.strictObject({ id: z.string().min(1).max(100, 'Task id is too long') });
 
 export const taskListQuery = z.strictObject({

@@ -10,10 +10,14 @@ const email = requiredText('Email', 254)
   .transform((value) => value.toLowerCase())
   .pipe(z.email('Email must be a valid email address'));
 
+// Offsets such as "+05:30" are understood by the date library but are not names: they would not
+// follow daylight saving changes.
+const isTimeZoneName = (value) => !/^[+\-\u2212]/.test(value) && isValidTimeZone(value);
+
 const timeZone = z
   .string('Time zone must be text')
   .max(100, 'Time zone is too long')
-  .refine(isValidTimeZone, 'Time zone must be a name such as Asia/Kolkata');
+  .refine(isTimeZoneName, 'Time zone must be a name such as Asia/Kolkata');
 
 const passwordText = (label) =>
   z.string({
