@@ -8,20 +8,24 @@ import { createActivityRouter } from './routes/activityRoutes.js';
 import { createAppointmentRouter } from './routes/appointmentRoutes.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createBillRouter } from './routes/billRoutes.js';
+import { createCalendarRouter } from './routes/calendarRoutes.js';
 import { createDashboardRouter } from './routes/dashboardRoutes.js';
 import { createDocumentRouter } from './routes/documentRoutes.js';
 import { createHealthRouter } from './routes/healthRoutes.js';
 import { createReminderRouter } from './routes/reminderRoutes.js';
+import { createSearchRouter } from './routes/searchRoutes.js';
 import { createSubscriptionRouter } from './routes/subscriptionRoutes.js';
 import { createTaskRouter } from './routes/taskRoutes.js';
 import { createActivityService } from './services/activityService.js';
 import { createAppointmentService } from './services/appointmentService.js';
 import { createAuthService } from './services/authService.js';
 import { createBillService } from './services/billService.js';
+import { createCalendarService } from './services/calendarService.js';
 import { createDashboardService } from './services/dashboardService.js';
 import { createDocumentService } from './services/documentService.js';
 import { createSubscriptionService } from './services/subscriptionService.js';
 import { createReminderService } from './services/reminderService.js';
+import { createSearchService } from './services/searchService.js';
 import { createTaskService } from './services/taskService.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createTokenService } from './utils/tokens.js';
@@ -53,6 +57,8 @@ export function createApp({
   const appointmentService = createAppointmentService({ store, activity, clock });
   const reminderService = createReminderService({ store, clock });
   const dashboardService = createDashboardService({ store, activity, clock });
+  const calendarService = createCalendarService({ store, clock });
+  const searchService = createSearchService({ store });
 
   const app = express();
   app.disable('x-powered-by');
@@ -80,6 +86,8 @@ export function createApp({
   app.use('/api/activity', createActivityRouter({ activity, authenticate }));
   app.use('/api/reminders', createReminderRouter({ reminderService, authenticate }));
   app.use('/api/dashboard', createDashboardRouter({ dashboardService, authenticate }));
+  app.use('/api/calendar', createCalendarRouter({ calendarService, authenticate }));
+  app.use('/api/search', createSearchRouter({ searchService, authenticate }));
 
   // These two must stay last.
   app.use(notFound);

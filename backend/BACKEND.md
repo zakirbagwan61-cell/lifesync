@@ -122,8 +122,15 @@ backend/
 - [x] Everything is read-only and worked out from the user's records on each request, in whole paise and the user's time zone. No document number or notes appear. No query fields are accepted.
 
 ## Phase 10: Calendar and search
-- [ ] `GET /api/calendar?from=&to=`
-- [ ] `GET /api/search?q=&type=`, ranked suggestions, masked document numbers
+- [x] `GET /api/calendar?from=&to=`: every dated item from the five modules, both dates included, at most 62 days, from 1900 to 2100. Sorted by date, then kind, then creation order. Completed items are included, snoozes and lead times do not apply, documents without an expiry date are left out, and future renewals and recurring bills are not projected. The response has `from`, `to`, `today` (user's time zone) and `events`
+- [x] `GET /api/search?q=&type=&sort=&limit=`: `q` is 1 to 100 characters, matched as plain text, ignoring case, against the same fields as the frontend; `sort` is `relevance` (default: title starts with, title contains, other fields; ties by date) or `date` (undated last); `limit` is 1 to 50, and without it every match is returned. The response has `results`, `total` (of the chosen type, before `limit`) and `counts` per kind (ignoring `type`)
+- [x] One endpoint serves both: suggestions use `limit=6`, and the client keeps its 2-character rule for them
+- [x] Any part of a document number, and the notes, can be searched, but neither is ever returned; results show only `maskedNumber`. The search text is not repeated in the response, because it may be a full number
+- [x] Both are read-only, send `Cache-Control: no-store` and record no activity
+- [ ] **Search text is in the URL** (`GET`), so a proxy or hosting access log could record a searched document number. Before deployment, keep query strings out of those logs (the backend's own error log already drops them)
+- [ ] Numbers of 5 to 7 characters are only lightly masked (a 5-character number hides 1), as in the frontend
+- [ ] A client showing a December 2100 month grid must cap `to` at `2100-12-31`
+- [ ] Every request reads all of the user's records; record limits and rate limits come in Phase 12
 
 ## Phase 11: Data management
 - [ ] `POST /api/data/sample`, `POST /api/data/reset` (new accounts start empty)
@@ -137,6 +144,7 @@ backend/
 - [ ] Rotate the database password; add the connection string to `backend/.env`
 - [ ] Mongoose models, indexes, MongoDB repositories and transactions
 - [ ] Encrypt document numbers at rest
+- [ ] Keep search working with encrypted numbers: the repository must give the search service the readable number, or part-number search must be redesigned
 - [ ] Shared repository tests and live Atlas checks, including health, shutdown and reconnection
 - [ ] A unique index on a user's snooze `reminderId` (the memory store gets uniqueness from serialized transactions)
 - [ ] Atomic compare-and-swap: `expect` becomes one atomic conditional update in the MongoDB repository, and the shared repository contract verifies it, including with a date field as the expected value
@@ -179,7 +187,7 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 7 | Tasks and appointments | Done (temporary storage only) |
 | 8 | Activity and reminders | Done (temporary storage only) |
 | 9 | Dashboard | Done (temporary storage only) |
-| 10 | Calendar and search | Not started |
+| 10 | Calendar and search | Done (temporary storage only) |
 | 11 | Data management | Not started |
 | 12 | Hardening | Not started |
 | 13 | MongoDB integration | Not started |
