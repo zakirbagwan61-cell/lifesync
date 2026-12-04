@@ -15,8 +15,15 @@ export const sampleBill = (extra = {}) => ({
   ...extra,
 });
 
+// So that tests making many requests are not refused. Rate limits have their own tests.
+const generous = { windowMs: 60_000, limit: 100_000 };
+export const OPEN_REQUEST_LIMITS = { api: generous, loginAttempts: generous, loginEmail: generous };
+
 // `wrapStore` lets a test interfere with storage, for example to make one step fail.
-export async function startBillApp(t, { wrapStore = (store) => store } = {}) {
+export async function startBillApp(
+  t,
+  { wrapStore = (store) => store, rateLimits, recordLimits } = {},
+) {
   const store = createMemoryStore();
   const time = { now: Date.parse(START) };
   const logs = [];
@@ -26,6 +33,8 @@ export async function startBillApp(t, { wrapStore = (store) => store } = {}) {
     hashRounds: 4,
     clock: () => new Date(time.now),
     logger: { error: (line) => logs.push(line) },
+    rateLimits: { ...OPEN_REQUEST_LIMITS, ...rateLimits },
+    recordLimits,
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');

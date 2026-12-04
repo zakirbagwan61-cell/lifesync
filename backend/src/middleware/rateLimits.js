@@ -1,33 +1,65 @@
-// Limits repeated attempts from one IP address. Counts are kept in memory and reset on restart.
+// Limits how often requests may be made. Counts are kept in memory and reset on restart.
 import { rateLimit } from 'express-rate-limit';
 import { HttpError } from '../utils/httpError.js';
 
 const MINUTE = 60 * 1000;
 
 export const DEFAULT_RATE_LIMITS = {
-  login: { windowMs: 15 * MINUTE, limit: 10 }, // failed attempts
-  register: { windowMs: 60 * MINUTE, limit: 10 }, // all attempts
-  confirmPassword: { windowMs: 15 * MINUTE, limit: 5 }, // failed password confirmations
-  dataImport: { windowMs: 15 * MINUTE, limit: 10 }, // all attempts
+  api: { windowMs: MINUTE, limit: 300 }, // all requests except health, per IP
+  loginAttempts: { windowMs: 15 * MINUTE, limit: 30 }, // all attempts, per IP
+  login: { windowMs: 15 * MINUTE, limit: 10 }, // failed attempts, per IP
+  loginEmail: { windowMs: 15 * MINUTE, limit: 20 }, // failed attempts, per email
+  register: { windowMs: 60 * MINUTE, limit: 10 }, // all attempts, per IP
+  confirmPassword: { windowMs: 15 * MINUTE, limit: 5 }, // failed password confirmations, per user
+  dataImport: { windowMs: 15 * MINUTE, limit: 10 }, // all attempts, per IP
 };
+
+const tooMany = () =>
+  new HttpError(429, 'TOO_MANY_REQUESTS', 'Too many attempts. Please try again later');
 
 export function createRateLimits(overrides = {}) {
   const settings = { ...DEFAULT_RATE_LIMITS, ...overrides };
-  const limiter = (options) =>
+
+  // `identifier` names the limit in the RateLimit headers. Without one, two limits with the same
+  // numbers could not be told apart. A limiter counts per IP address unless given a keyGenerator.
+  const limiter = (identifier, options) =>
     rateLimit({
-      ...options,
+      identifier,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      handler: (_req, _res, next) =>
-        next(
-          new HttpError(429, 'TOO_MANY_REQUESTS', 'Too many attempts. Please try again later'),
-        ),
+      handler: (_req, _res, next) => next(tooMany()),
+      ...options,
+    });
+
+  // The count for one email is shared by everyone who tries it, so it is not shown: otherwise anyone
+  // could see how often others had failed. A refused attempt is only told how long to wait.
+  const emailLimiter = (options) =>
+    limiter('login-email', {
+      ...options,
+      standardHeaders: false,
+      requestPropertyName: 'emailRateLimit',
+      // The checked body holds the email trimmed and in lower case.
+      keyGenerator: (req) => req.validated.body.email,
+      handler: (req, res, next) => {
+        const waitMs = req.emailRateLimit.resetTime.getTime() - Date.now();
+        res.set('Retry-After', String(Math.max(1, Math.ceil(waitMs / 1000))));
+        next(tooMany());
+      },
     });
 
   return {
-    login: limiter({ ...settings.login, skipSuccessfulRequests: true }),
-    register: limiter(settings.register),
-    confirmPassword: limiter({ ...settings.confirmPassword, skipSuccessfulRequests: true }),
-    dataImport: limiter(settings.dataImport),
+    api: limiter('api', settings.api),
+    loginAttempts: limiter('login-attempts', settings.loginAttempts),
+    login: limiter('login-failures', { ...settings.login, skipSuccessfulRequests: true }),
+    // Must run after the body has been checked.
+    loginEmail: emailLimiter({ ...settings.loginEmail, skipSuccessfulRequests: true }),
+    register: limiter('register', settings.register),
+    // Must run after authentication.
+    confirmPassword: limiter('confirm-password', {
+      ...settings.confirmPassword,
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => req.user.id,
+    }),
+    dataImport: limiter('data-import', settings.dataImport),
   };
 }

@@ -1,6 +1,7 @@
 // Input rules for tasks, matching the frontend's task form.
 import { z } from 'zod';
 import { oneOf, requiredDate, requiredText } from './fields.js';
+import { paginationFields } from './paginationFields.js';
 
 export const TASK_PRIORITIES = ['High', 'Medium', 'Low'];
 // "pending" means every unfinished task, including overdue ones.
@@ -26,4 +27,5 @@ export const taskParams = z.strictObject({ id: z.string().min(1).max(100, 'Task 
 export const taskListQuery = z.strictObject({
   status: oneOf('Status', TASK_STATUS_FILTERS).optional(),
   priority: priority.optional(),
+  ...paginationFields,
 });

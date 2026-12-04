@@ -1,6 +1,7 @@
 // Input rules for bills, matching the frontend's bill form.
 import { z } from 'zod';
 import { flag, money, oneOf, requiredDate, requiredText } from './fields.js';
+import { paginationFields } from './paginationFields.js';
 
 export const BILL_CATEGORIES = ['Electricity', 'Mobile', 'Internet', 'Rent', 'Other'];
 // "pending" means every unpaid bill, including overdue ones.
@@ -36,6 +37,10 @@ export const billParams = z.strictObject({ id: z.string().min(1).max(100, 'Bill 
 export const billListQuery = z.strictObject({
   status: oneOf('Status', BILL_STATUS_FILTERS).optional(),
   category: category.optional(),
+  ...paginationFields,
 });
 
-export const billHistoryQuery = z.strictObject({ category: category.optional() });
+export const billHistoryQuery = z.strictObject({
+  category: category.optional(),
+  ...paginationFields,
+});

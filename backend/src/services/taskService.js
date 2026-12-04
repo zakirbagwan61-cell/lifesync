@@ -2,6 +2,7 @@
 import { dateInZone } from '../utils/dates.js';
 import { describeDue } from '../utils/dueState.js';
 import { HttpError } from '../utils/httpError.js';
+import { createRecordLimits } from '../utils/recordLimits.js';
 import { requireActiveUser } from './session.js';
 
 // A task that does not exist and another user's task give exactly the same answer.
@@ -30,7 +31,12 @@ const toPublicTask = (task, today) => {
 const byDeadlineThenPriority = (a, b) =>
   a.deadline.localeCompare(b.deadline) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
 
-export function createTaskService({ store, activity, clock = () => new Date() }) {
+export function createTaskService({
+  store,
+  activity,
+  clock = () => new Date(),
+  recordLimits = createRecordLimits(),
+}) {
   const todayFor = (user) => dateInZone(clock(), user.timeZone);
 
   const log = (repos, ownerId, action, task) =>
@@ -80,6 +86,7 @@ export function createTaskService({ store, activity, clock = () => new Date() })
 
     create: (session, data) =>
       change(session, async ({ repos, ownerId, today }) => {
+        await recordLimits.ensureRoom(repos, ownerId, 'tasks');
         const task = await repos.tasks.create(ownerId, {
           ...data,
           completed: false,

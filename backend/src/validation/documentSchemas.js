@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { parseDateOnly } from '../utils/dates.js';
 import { optionalDate, optionalText, oneOf, requiredText } from './fields.js';
+import { paginationFields } from './paginationFields.js';
 
 export const DOCUMENT_TYPES = [
   'Aadhaar',
@@ -58,4 +59,4 @@ export const documentParams = z.strictObject({
   id: z.string().min(1).max(100, 'Document id is too long'),
 });
 
-export const documentListQuery = z.strictObject({ type: type.optional() });
+export const documentListQuery = z.strictObject({ type: type.optional(), ...paginationFields });

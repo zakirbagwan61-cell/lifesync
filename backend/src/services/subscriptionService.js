@@ -1,6 +1,7 @@
 // Subscription rules: reading, changing, renewing and totals.
 import { dateInZone } from '../utils/dates.js';
 import { HttpError } from '../utils/httpError.js';
+import { createRecordLimits } from '../utils/recordLimits.js';
 import {
   SUBSCRIPTION_SOON_DAYS,
   costPerMonth,
@@ -34,7 +35,12 @@ const toPublicSubscription = (subscription, today) => ({
 // Soonest renewal first. Sorting is stable, so ties keep creation order.
 const soonestRenewalFirst = (a, b) => a.nextRenewal.localeCompare(b.nextRenewal);
 
-export function createSubscriptionService({ store, activity, clock = () => new Date() }) {
+export function createSubscriptionService({
+  store,
+  activity,
+  clock = () => new Date(),
+  recordLimits = createRecordLimits(),
+}) {
   const todayFor = (user) => dateInZone(clock(), user.timeZone);
 
   const log = (repos, ownerId, action, subscription) =>
@@ -85,6 +91,7 @@ export function createSubscriptionService({ store, activity, clock = () => new D
 
     create: (session, data) =>
       change(session, async ({ repos, ownerId, today }) => {
+        await recordLimits.ensureRoom(repos, ownerId, 'subscriptions');
         const subscription = await repos.subscriptions.create(ownerId, data);
         await log(repos, ownerId, 'added', subscription);
         return toPublicSubscription(subscription, today);

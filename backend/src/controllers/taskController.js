@@ -1,12 +1,16 @@
 // Task routes: pass checked input to the service and shape the response.
 // The owner always comes from req.user and req.session, which are set by authentication.
+import { listPage } from '../utils/pagination.js';
 
 export function createTaskController(taskService) {
   const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
   return {
     async list(req, res) {
-      send(res, { tasks: await taskService.list(req.user, req.validated.query) });
+      const page = await listPage('tasks', req.validated.query, (filters) =>
+        taskService.list(req.user, filters),
+      );
+      send(res, page);
     },
     async get(req, res) {
       send(res, { task: await taskService.get(req.user, req.validated.params.id) });

@@ -2,6 +2,7 @@
 import { dateInZone } from '../utils/dates.js';
 import { describeDue } from '../utils/dueState.js';
 import { HttpError } from '../utils/httpError.js';
+import { createRecordLimits } from '../utils/recordLimits.js';
 import { requireActiveUser } from './session.js';
 
 // An appointment that does not exist and another user's appointment give exactly the same answer.
@@ -28,7 +29,12 @@ const toPublicAppointment = (appointment, today) => {
 const byDateThenTime = (a, b) =>
   a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
 
-export function createAppointmentService({ store, activity, clock = () => new Date() }) {
+export function createAppointmentService({
+  store,
+  activity,
+  clock = () => new Date(),
+  recordLimits = createRecordLimits(),
+}) {
   const todayFor = (user) => dateInZone(clock(), user.timeZone);
 
   const log = (repos, ownerId, action, appointment) =>
@@ -78,6 +84,7 @@ export function createAppointmentService({ store, activity, clock = () => new Da
 
     create: (session, data) =>
       change(session, async ({ repos, ownerId, today }) => {
+        await recordLimits.ensureRoom(repos, ownerId, 'appointments');
         const appointment = await repos.appointments.create(ownerId, { ...data, completed: false });
         await log(repos, ownerId, 'added', appointment);
         return toPublicAppointment(appointment, today);

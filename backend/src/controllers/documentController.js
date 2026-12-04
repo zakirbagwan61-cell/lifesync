@@ -1,12 +1,16 @@
 // Document routes: pass checked input to the service and shape the response.
 // The owner always comes from req.user and req.session, which are set by authentication.
+import { listPage } from '../utils/pagination.js';
 
 export function createDocumentController(documentService) {
   const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
   return {
     async list(req, res) {
-      send(res, { documents: await documentService.list(req.user, req.validated.query) });
+      const page = await listPage('documents', req.validated.query, (filters) =>
+        documentService.list(req.user, filters),
+      );
+      send(res, page);
     },
     async get(req, res) {
       send(res, { document: await documentService.get(req.user, req.validated.params.id) });

@@ -1,15 +1,22 @@
 // Bill routes: pass checked input to the service and shape the response.
 // The owner always comes from req.user and req.session, which are set by authentication.
+import { listPage } from '../utils/pagination.js';
 
 export function createBillController(billService) {
   const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
   return {
     async list(req, res) {
-      send(res, { bills: await billService.list(req.user, req.validated.query) });
+      const page = await listPage('bills', req.validated.query, (filters) =>
+        billService.list(req.user, filters),
+      );
+      send(res, page);
     },
     async history(req, res) {
-      send(res, { bills: await billService.history(req.user, req.validated.query) });
+      const page = await listPage('bills', req.validated.query, (filters) =>
+        billService.history(req.user, filters),
+      );
+      send(res, page);
     },
     async get(req, res) {
       send(res, { bill: await billService.get(req.user, req.validated.params.id) });

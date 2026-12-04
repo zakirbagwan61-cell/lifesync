@@ -31,12 +31,13 @@ import { createReminderService } from './services/reminderService.js';
 import { createSearchService } from './services/searchService.js';
 import { createTaskService } from './services/taskService.js';
 import { createPasswordHasher } from './utils/passwords.js';
+import { createRecordLimits } from './utils/recordLimits.js';
 import { createTokenService } from './utils/tokens.js';
 
 // So that a browser frontend can tell how long to wait after "too many attempts".
 const EXPOSED_HEADERS = ['RateLimit', 'RateLimit-Policy', 'Retry-After'];
 
-// `clock`, `hashRounds` and `rateLimits` exist so that tests can control them.
+// `clock`, `hashRounds`, `rateLimits` and `recordLimits` exist so that tests can control them.
 export function createApp({
   store,
   jwtSecret,
@@ -47,6 +48,7 @@ export function createApp({
   clock,
   hashRounds,
   rateLimits,
+  recordLimits,
 } = {}) {
   if (!store) throw new TypeError('createApp needs a data store.');
 
@@ -57,11 +59,12 @@ export function createApp({
   });
   const authenticate = createAuthenticate(authService);
   const activity = createActivityService({ store, clock });
-  const billService = createBillService({ store, activity, clock });
-  const documentService = createDocumentService({ store, activity, clock });
-  const subscriptionService = createSubscriptionService({ store, activity, clock });
-  const taskService = createTaskService({ store, activity, clock });
-  const appointmentService = createAppointmentService({ store, activity, clock });
+  const records = { store, activity, clock, recordLimits: createRecordLimits(recordLimits) };
+  const billService = createBillService(records);
+  const documentService = createDocumentService(records);
+  const subscriptionService = createSubscriptionService(records);
+  const taskService = createTaskService(records);
+  const appointmentService = createAppointmentService(records);
   const reminderService = createReminderService({ store, clock });
   const dashboardService = createDashboardService({ store, activity, clock });
   const calendarService = createCalendarService({ store, clock });
@@ -76,11 +79,14 @@ export function createApp({
   app.use(createSecurityHeaders({ production }));
   // Only the listed browser origins may read responses. No cookies are allowed.
   app.use(cors({ origin: corsOrigins, exposedHeaders: EXPOSED_HEADERS }));
+  // Health comes before the general limit, so that monitoring is never refused.
+  app.use('/api/health', createHealthRouter(store));
+  // Counted before any body is read. Preflight requests have already been answered by CORS.
+  app.use('/api', limits.api);
   // Data management comes first because it reads its own bodies: import accepts a larger one.
   app.use('/api/data', createDataRouter({ dataService, authenticate, rateLimits: limits }));
   app.use(express.json({ limit: '100kb' }));
 
-  app.use('/api/health', createHealthRouter(store));
   app.use('/api/auth', createAuthRouter({ authService, rateLimits: limits }));
   app.use('/api/bills', createBillRouter({ billService, authenticate }));
   app.use('/api/documents', createDocumentRouter({ documentService, authenticate }));

@@ -1,13 +1,16 @@
 // Subscription routes: pass checked input to the service and shape the response.
 // The owner always comes from req.user and req.session, which are set by authentication.
+import { listPage } from '../utils/pagination.js';
 
 export function createSubscriptionController(subscriptionService) {
   const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
   return {
     async list(req, res) {
-      const subscriptions = await subscriptionService.list(req.user, req.validated.query);
-      send(res, { subscriptions });
+      const page = await listPage('subscriptions', req.validated.query, (filters) =>
+        subscriptionService.list(req.user, filters),
+      );
+      send(res, page);
     },
     async summary(req, res) {
       send(res, { summary: await subscriptionService.summary(req.user) });

@@ -22,7 +22,14 @@ export function createAuthRouter({ authService, rateLimits }) {
     validate({ body: registerBody }),
     controller.register,
   );
-  router.post('/login', rateLimits.login, validate({ body: loginBody }), controller.login);
+  router.post(
+    '/login',
+    rateLimits.loginAttempts,
+    rateLimits.login,
+    validate({ body: loginBody }),
+    rateLimits.loginEmail, // needs the checked email
+    controller.login,
+  );
 
   router.post('/logout', authenticate, validate(), controller.logout);
   router.get('/me', authenticate, validate(), controller.getProfile);

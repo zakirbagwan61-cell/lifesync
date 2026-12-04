@@ -21,8 +21,16 @@ async function setup(t, options = {}) {
     jwtSecret,
     hashRounds: 4,
     logger: { error: (line) => logs.push(line) },
-    rateLimits: { login: generous, register: generous, confirmPassword: generous },
     ...options,
+    rateLimits: {
+      api: generous,
+      loginAttempts: generous,
+      login: generous,
+      loginEmail: generous,
+      register: generous,
+      confirmPassword: generous,
+      ...options.rateLimits,
+    },
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -523,7 +531,10 @@ describe('rate limits', () => {
   test('have the agreed defaults', () => {
     const minutes = 60_000;
     assert.deepEqual(DEFAULT_RATE_LIMITS, {
+      api: { windowMs: minutes, limit: 300 },
+      loginAttempts: { windowMs: 15 * minutes, limit: 30 },
       login: { windowMs: 15 * minutes, limit: 10 },
+      loginEmail: { windowMs: 15 * minutes, limit: 20 },
       register: { windowMs: 60 * minutes, limit: 10 },
       confirmPassword: { windowMs: 15 * minutes, limit: 5 },
       dataImport: { windowMs: 15 * minutes, limit: 10 },

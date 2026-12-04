@@ -1,6 +1,7 @@
 // Bill rules: reading, changing, paying, reopening and monthly recurrence.
 import { addMonths, dateInZone, daysBetween } from '../utils/dates.js';
 import { HttpError } from '../utils/httpError.js';
+import { createRecordLimits } from '../utils/recordLimits.js';
 import { MAX_DATE } from '../validation/fields.js';
 import { requireActiveUser } from './session.js';
 
@@ -35,7 +36,12 @@ const toPublicBill = (bill, today) => ({
 const earliestDueFirst = (a, b) => a.dueDate.localeCompare(b.dueDate);
 const latestPaymentFirst = (a, b) => b.paidAt.localeCompare(a.paidAt);
 
-export function createBillService({ store, activity, clock = () => new Date() }) {
+export function createBillService({
+  store,
+  activity,
+  clock = () => new Date(),
+  recordLimits = createRecordLimits(),
+}) {
   const todayFor = (user) => dateInZone(clock(), user.timeZone);
 
   async function findBill(bills, ownerId, id) {
@@ -66,6 +72,16 @@ export function createBillService({ store, activity, clock = () => new Date() })
 
     const dueDate = addMonths(paid.dueDate, 1);
     if (dueDate > MAX_DATE) return null;
+
+    // Refusing here undoes the whole payment: the transaction saves all of it or nothing.
+    await recordLimits.ensureRoom(
+      repos,
+      ownerId,
+      'bills',
+      (most) =>
+        `Paying this bill adds next month's bill, but you can keep at most ${most} bills. ` +
+        'Delete a bill or turn off monthly repeat, then pay again',
+    );
 
     return repos.bills.create(ownerId, {
       title: paid.title,
@@ -123,6 +139,7 @@ export function createBillService({ store, activity, clock = () => new Date() })
 
     create: (session, data) =>
       change(session, async ({ repos, ownerId, today }) => {
+        await recordLimits.ensureRoom(repos, ownerId, 'bills');
         const bill = await repos.bills.create(ownerId, {
           ...data,
           status: 'pending',

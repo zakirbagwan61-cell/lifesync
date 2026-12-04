@@ -1,13 +1,16 @@
 // Appointment routes: pass checked input to the service and shape the response.
 // The owner always comes from req.user and req.session, which are set by authentication.
+import { listPage } from '../utils/pagination.js';
 
 export function createAppointmentController(appointmentService) {
   const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
   return {
     async list(req, res) {
-      const appointments = await appointmentService.list(req.user, req.validated.query);
-      send(res, { appointments });
+      const page = await listPage('appointments', req.validated.query, (filters) =>
+        appointmentService.list(req.user, filters),
+      );
+      send(res, page);
     },
     async get(req, res) {
       const id = req.validated.params.id;

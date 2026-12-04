@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createApp } from '../src/app.js';
 import { createMemoryStore } from '../src/data/memory/memoryStore.js';
-import { START, sampleBill } from './billTestApp.js';
+import { OPEN_REQUEST_LIMITS, START, sampleBill } from './billTestApp.js';
 import { SECRET_NOTES, SECRET_NUMBER } from './documentTestApp.js';
 
 export { START, SECRET_NOTES, SECRET_NUMBER, sampleBill };
@@ -63,7 +63,11 @@ export async function startDataApp(t, { wrapStore = (store) => store, rateLimits
     hashRounds: 4,
     clock: () => new Date(time.now),
     logger: { error: (line) => logs.push(line) },
-    rateLimits: { dataImport: { windowMs: 60_000, limit: 1000 }, ...rateLimits },
+    rateLimits: {
+      ...OPEN_REQUEST_LIMITS,
+      dataImport: { windowMs: 60_000, limit: 1000 },
+      ...rateLimits,
+    },
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');

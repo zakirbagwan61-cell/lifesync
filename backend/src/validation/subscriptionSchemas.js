@@ -1,6 +1,7 @@
 // Input rules for subscriptions, matching the frontend's subscription form.
 import { z } from 'zod';
 import { flag, money, oneOf, requiredDate, requiredText } from './fields.js';
+import { paginationFields } from './paginationFields.js';
 
 export const SUBSCRIPTION_CYCLES = ['Monthly', 'Yearly'];
 
@@ -33,4 +34,7 @@ export const subscriptionParams = z.strictObject({
   id: z.string().min(1).max(100, 'Subscription id is too long'),
 });
 
-export const subscriptionListQuery = z.strictObject({ cycle: cycle.optional() });
+export const subscriptionListQuery = z.strictObject({
+  cycle: cycle.optional(),
+  ...paginationFields,
+});

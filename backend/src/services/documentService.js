@@ -2,6 +2,7 @@
 import { dateInZone } from '../utils/dates.js';
 import { describeExpiry } from '../utils/documentExpiry.js';
 import { HttpError } from '../utils/httpError.js';
+import { createRecordLimits } from '../utils/recordLimits.js';
 import { EXPIRY_BEFORE_ISSUE, datesOutOfOrder } from '../validation/documentSchemas.js';
 import { requireActiveUser } from './session.js';
 
@@ -31,7 +32,12 @@ const FAR_FUTURE = '9999-12-31';
 const soonestExpiryFirst = (a, b) =>
   (a.expiryDate || FAR_FUTURE).localeCompare(b.expiryDate || FAR_FUTURE);
 
-export function createDocumentService({ store, activity, clock = () => new Date() }) {
+export function createDocumentService({
+  store,
+  activity,
+  clock = () => new Date(),
+  recordLimits = createRecordLimits(),
+}) {
   const todayFor = (user) => dateInZone(clock(), user.timeZone);
 
   const log = (repos, ownerId, action, document) =>
@@ -63,6 +69,7 @@ export function createDocumentService({ store, activity, clock = () => new Date(
 
     create: (session, data) =>
       change(session, async ({ repos, ownerId, today }) => {
+        await recordLimits.ensureRoom(repos, ownerId, 'documents');
         const document = await repos.documents.create(ownerId, data);
         await log(repos, ownerId, 'added', document);
         return toPublicDocument(document, today);

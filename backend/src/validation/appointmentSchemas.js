@@ -1,6 +1,7 @@
 // Input rules for appointments, matching the frontend's appointment form.
 import { z } from 'zod';
 import { oneOf, optionalText, requiredDate, requiredText, timeOfDay } from './fields.js';
+import { paginationFields } from './paginationFields.js';
 
 // "pending" means every unfinished appointment, including overdue ones.
 export const APPOINTMENT_STATUS_FILTERS = ['pending', 'overdue', 'completed'];
@@ -33,4 +34,5 @@ export const appointmentParams = z.strictObject({
 
 export const appointmentListQuery = z.strictObject({
   status: oneOf('Status', APPOINTMENT_STATUS_FILTERS).optional(),
+  ...paginationFields,
 });
