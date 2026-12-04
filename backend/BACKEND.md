@@ -8,6 +8,26 @@
 
 **Rule:** one phase at a time, each ending with passing tests. The frontend keeps using LocalStorage; connecting it to this API is separate frontend work. Backend phase numbers no longer pair with frontend phase numbers.
 
+The routes, inputs, answers, error codes and limits are described in the [API guide](API.md).
+
+---
+
+## Running the backend
+
+Node.js 24 is what the project and CI use (see `.nvmrc`). All commands run from the `backend` folder.
+
+| Command | What it does |
+|---|---|
+| `npm ci` | Install exactly the versions in `package-lock.json` |
+| `npm run dev` | Start the server and restart it when files change |
+| `npm start` | Start the server |
+| `npm run lint` | Check the code with ESLint |
+| `npm test` | Run all tests; no database is needed |
+
+No `.env` file is needed for development. To change a setting, copy `.env.example` to `.env`. The server listens on `127.0.0.1:5000`. Without `JWT_SECRET` a temporary one is made, so everyone is signed out at each restart.
+
+GitHub Actions runs `npm ci`, lint and tests on pull requests and on pushes to `main` (`.github/workflows/backend-ci.yml`).
+
 ---
 
 ## Architecture
@@ -30,7 +50,9 @@ Files are created only in the phase that needs them.
 ```
 backend/
 ├── package.json
+├── eslint.config.js
 ├── .env.example
+├── API.md                   the API guide
 ├── src/
 │   ├── server.js            starts the server
 │   ├── app.js               Express app, middleware, route mounting
@@ -39,10 +61,10 @@ backend/
 │   ├── services/            business rules
 │   ├── controllers/         one per module: request in, response out
 │   ├── routes/              one per module: the URLs
-│   ├── middleware/          validation, authentication, errors
+│   ├── middleware/          validation, authentication, limits, headers, request log, errors
 │   ├── validation/          shared field rules
-│   └── utils/               dates and other helpers
-├── test-support/            tests shared between storage implementations
+│   └── utils/               dates, logging and other helpers
+├── test-support/            shared tests and test helpers
 └── test/
 ```
 
@@ -77,7 +99,7 @@ backend/
 - [x] Register, log in, log out, read and update profile (name, time zone), change password, delete account (with password confirmation)
 - [x] Passwords stored only as `bcryptjs` hashes (8 characters minimum, 72 bytes maximum)
 - [x] 1-day login token sent in the `Authorization` header; logout and password change end all sessions
-- [x] Authentication middleware, generic login errors, rate limits on login, registration, password change and account deletion
+- [x] Authentication middleware, generic login errors, rate limits on login, registration, password change and account deletion (extended in Phase 12)
 
 **Done when:** protected routes reject missing, expired and revoked tokens.
 
@@ -130,7 +152,7 @@ backend/
 - [ ] **Search text is in the URL** (`GET`), so a proxy or hosting access log could record a searched document number. Before deployment, keep query strings out of those logs (the backend's own error log already drops them)
 - [ ] Numbers of 5 to 7 characters are only lightly masked (a 5-character number hides 1), as in the frontend
 - [ ] A client showing a December 2100 month grid must cap `to` at `2100-12-31`
-- [ ] Every request reads all of the user's records; record limits and rate limits come in Phase 12
+- [ ] Every request reads all of the user's records. Phase 12 limits how many there can be and how often they can be asked for
 
 ## Phase 11: Data management
 - [x] `POST /api/data/sample`: the frontend's sample set, dated from the user's today, only while the account has no records in the five modules (`409 DATA_NOT_EMPTY`). It adds no activity. New accounts start empty
@@ -146,8 +168,10 @@ backend/
 - [ ] Import is not a migration until Phase 13: a restart erases the data, so the LocalStorage copy must be kept
 
 ## Phase 12: Hardening
-- [ ] Security headers, rate and size limits, per-user record limits, optional pagination
-- [ ] Cross-user access tests, linting, API guide, README update, backend CI
+- [x] **12A:** linting (`npm run lint`) and backend CI
+- [x] **12B:** security headers and `Cache-Control: no-store` on every answer (HSTS in production only); unknown fields refused on every route; control characters and time zone offsets refused; long unknown field names cut short in answers; request timeouts, and a shutdown that lets requests in progress finish
+- [x] **12C:** rate limits for all requests, login (per address and per email), password confirmations (per user), registration and import; record limits per user (2,000 bills, 1,000 of each other kind), checked inside the creating transaction; optional `limit` and `offset` on the record lists and bill history
+- [x] **12D:** JSON request and security log with a server-made request ID; exception messages, emails, IP addresses, tokens, bodies, queries and record IDs are never logged; cross-user tests covering every route; the API guide, with a test that it lists every route
 
 ## Phase 13: MongoDB integration
 - [ ] Rotate the database password; add the connection string to `backend/.env`
@@ -159,6 +183,35 @@ backend/
 - [ ] Data management under MongoDB: import and reset stay all-or-nothing and safe to retry, large imports fit within transaction limits, and a second import or a record created at the same time cannot slip past the "empty account" and "imported once" checks
 - [ ] Atomic compare-and-swap: `expect` becomes one atomic conditional update in the MongoDB repository, and the shared repository contract verifies it, including with a date field as the expected value
 - [ ] A real concurrent subscription renewal test using the `nextRenewal` expected value: exactly one request returns 200 and the other returns `409 SUBSCRIPTION_CHANGED`; the date advances exactly one cycle and the history has one `renewed` entry. The test must force the two requests to overlap, and will need a MongoDB setup that supports transactions. Not required before Phase 13.
+
+## Known limitations
+
+**Storage and data**
+- All accounts, records and rate limit counts are lost on restart. The server refuses temporary storage in production, so it cannot be deployed yet.
+- Document numbers are unencrypted until Phase 13.
+- Every request that lists, searches or summarizes reads all of the user's records. Pagination only cuts the answer.
+- Record limits and the cross-user tests are proven for memory storage only; Phase 13 must pass them with MongoDB.
+
+**Accounts**
+- There is no email verification or password reset.
+- Registration reveals whether an email already has an account.
+- Someone who knows an email can block its logins for up to 15 minutes by failing repeatedly.
+
+**Deployment**
+- Behind a proxy, all users would share the per-address limits until proxy trust is configured.
+- Search text, which may be a document number, is part of the address. Keep query strings out of proxy and hosting logs.
+- Logs go to the console. Keeping, protecting and deleting them is a deployment task, and they are not a tamper-proof audit trail.
+- Requests that Node refuses before they reach the app, such as malformed ones, are not logged.
+
+**Documentation**
+- The frontend guide (`frontend/FRONTEND.md`) still says the backend has not been implemented; to be corrected with the frontend work.
+
+**Behaviour**
+- Imported recurring bills are not linked: reopening a paid one leaves next month's bill, and paying it again adds a second copy.
+- Month-end renewal and due dates can drift (31 January, then 28 February, then 28 March).
+- Document numbers of 5 to 7 characters are only lightly masked in search.
+
+---
 
 ## Not in this plan
 
@@ -199,5 +252,5 @@ File uploads, email or push notifications, real-time updates, password-reset and
 | 9 | Dashboard | Done (temporary storage only) |
 | 10 | Calendar and search | Done (temporary storage only) |
 | 11 | Data management | Done (temporary storage only) |
-| 12 | Hardening | Not started |
+| 12 | Hardening | Done (temporary storage only) |
 | 13 | MongoDB integration | Not started |

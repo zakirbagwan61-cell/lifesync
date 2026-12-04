@@ -7,7 +7,7 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 ## Status
 
 - **Frontend:** a working React app. All data is saved in your browser's LocalStorage.
-- **Backend:** **implementation has not started.** The `backend/` folder contains only a plan. There are no accounts, server, database or cloud sync.
+- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend is not connected to it.
 
 > **Your data and privacy:** everything you enter, **including document numbers such as Aadhaar or PAN**, is stored **unencrypted** in the browser you use. Anyone with access to that browser profile can read it. Clearing the site's data deletes it.
 
@@ -37,6 +37,8 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 | Tests | Vitest 4, Testing Library, jsdom |
 | Quality | ESLint 9, GitHub Actions |
 
+The backend uses Node.js, Express 5, zod, JSON Web Tokens and bcrypt, with ESLint 10 and the Node test runner.
+
 Charts are drawn with the app's own SVG components.
 
 ## Getting started
@@ -48,7 +50,7 @@ Charts are drawn with the app's own SVG components.
 
 ### Install and run
 
-All commands run from the `frontend` folder.
+The commands in this section run from the `frontend` folder.
 
 ```bash
 cd frontend
@@ -86,6 +88,18 @@ npm run build
 
 GitHub Actions runs `npm ci` and these three checks on every pull request and on every push to `main` (see `.github/workflows/ci.yml`). It does not deploy anything.
 
+### Backend
+
+The app does not need the backend. To run it on its own:
+
+```bash
+cd backend
+npm ci
+npm run dev
+```
+
+It listens on http://127.0.0.1:5000 and needs no database or settings file. `npm run lint` and `npm test` check it, and `.github/workflows/backend-ci.yml` runs both. See the [backend guide](backend/BACKEND.md).
+
 ## Browser support and hosting
 
 - The production build uses Vite 8's default targets: Chrome 111, Edge 111, Firefox 114 and Safari 16.4 or newer.
@@ -96,24 +110,26 @@ GitHub Actions runs `npm ci` and these three checks on every pull request and on
 
 ```
 lifesync/
-├── .github/workflows/ci.yml   automated lint, test and build
+├── .github/workflows/         automated checks: ci.yml (frontend), backend-ci.yml
 ├── .editorconfig              editor settings
 ├── .gitattributes             line-ending rules
 ├── .nvmrc                     Node.js version
 ├── frontend/                  React app (developer guide: frontend/FRONTEND.md)
-└── backend/                   API plan only (backend/BACKEND.md)
+└── backend/                   API with temporary storage (backend/BACKEND.md)
 ```
 
 ## Documentation
 
 - [Frontend developer guide](frontend/FRONTEND.md): architecture, routing, data, themes, testing and phase history
-- [Backend plan](backend/BACKEND.md): proposed API and phases, not yet implemented
+- [Backend guide](backend/BACKEND.md): architecture, phases, how to run it and known limitations
+- [API guide](backend/API.md): routes, inputs, errors, limits and logging
 
 ## Roadmap
 
 - [x] Frontend phases 1 to 9: all modules working with LocalStorage
 - [x] Further frontend work: redesigned dashboard, themes, charts, insights, accessibility and data safety
 - [x] Quality tooling: tests, ESLint, dependency upgrades and CI
-- [ ] Backend API with authentication and a cloud database
+- [x] Backend API with authentication, using temporary storage
+- [ ] A cloud database for the backend
 - [ ] Connect the frontend to the backend
 - [ ] Secure document uploads, scheduled notifications, cloud sync

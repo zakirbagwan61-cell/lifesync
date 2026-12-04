@@ -150,10 +150,15 @@ describe('error handling', () => {
         error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' },
       });
       assert.equal(logger.lines.length, 1);
-      assert.match(logger.lines[0], /GET \/boom/);
-      assert.ok(!logger.lines[0].includes('fake-secret'));
-      assert.ok(!logger.lines[0].includes('query-secret'));
-      assert.equal(/\n\s+at /.test(logger.lines[0]), showStack);
+      const entry = JSON.parse(logger.lines[0]);
+      assert.equal(entry.event, 'unexpected_error');
+      assert.equal(entry.method, 'GET');
+      assert.equal(entry.route, '/:id'); // "boom" is not a route word of the API
+      assert.equal(entry.errorName, 'Error');
+      for (const hidden of ['failed for', 'host.example', 'fake-secret', 'query-secret']) {
+        assert.ok(!logger.lines[0].includes(hidden), hidden);
+      }
+      assert.equal(Array.isArray(entry.stack), showStack);
     });
   }
 

@@ -90,6 +90,7 @@ describe('security headers', () => {
       'RateLimit',
       'RateLimit-Policy',
       'Retry-After',
+      'X-Request-Id',
     ]);
     for (const name of ['ratelimit', 'ratelimit-policy', 'retry-after']) {
       assert.ok(res.headers.get(name), name);

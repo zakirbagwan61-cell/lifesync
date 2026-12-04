@@ -1,6 +1,7 @@
 // Every error leaves the API in the same shape: { success: false, error: { code, message } }.
 import { HttpError } from '../utils/httpError.js';
-import { redact } from '../utils/redact.js';
+import { safePath } from '../utils/logPaths.js';
+import { createEventLog, describeError } from '../utils/logger.js';
 
 // Errors raised by the JSON body parser, with our own safe wording.
 const BODY_ERRORS = {
@@ -24,19 +25,25 @@ function toHttpError(error) {
   return null;
 }
 
-// Logs the method and path only: never the query string, headers or body.
-function logUnexpected(logger, showStack, req, error) {
-  const path = req.originalUrl.split('?')[0];
-  const detail = showStack && error?.stack ? error.stack : `${error?.name}: ${error?.message}`;
-  logger.error(redact(`Request failed: ${req.method} ${path}\n${detail}`));
+// Logs where an unexpected error happened, never its message, the query, the headers or the body.
+function logUnexpected(log, showStack, req, res, error) {
+  log('error', 'unexpected_error', {
+    requestId: res.locals.requestId,
+    method: req.method,
+    route: safePath(req.originalUrl),
+    userId: req.user?.id,
+    ...describeError(error, { stack: showStack }),
+  });
 }
 
 export function createErrorHandler({ logger = console, showStack = false } = {}) {
+  const log = createEventLog({ write: (line) => logger.error(line) });
+
   // Express recognises an error handler by its four parameters.
   return function errorHandler(error, req, res, _next) {
     let safeError = toHttpError(error);
     if (!safeError) {
-      logUnexpected(logger, showStack, req, error);
+      logUnexpected(log, showStack, req, res, error);
       safeError = new HttpError(500, 'INTERNAL_ERROR', 'Something went wrong');
     }
 
@@ -47,6 +54,7 @@ export function createErrorHandler({ logger = console, showStack = false } = {})
     }
 
     const { status, code, message, fields } = safeError;
+    res.locals.errorCode = code; // for the request log
     // `fields` is left out of the JSON when there are no field messages.
     res.status(status).json({ success: false, error: { code, message, fields } });
   };

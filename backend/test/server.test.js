@@ -121,6 +121,50 @@ describe('server startup', () => {
     }
   });
 
+  test('writes one JSON line per event, including the request log', async (t) => {
+    const server = await startServer(t);
+
+    await fetch(`${server.base}/api/bills/private-record-id?q=private-query`);
+    for (let i = 0; i < 200 && !server.output().includes('"event":"request"'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    const lines = server.output().trim().split('\n').map((line) => JSON.parse(line));
+    const request = lines.find((line) => line.event === 'request');
+    assert.equal(request.route, '/api/bills/:id');
+    assert.equal(request.status, 401);
+    assert.ok(lines.some((line) => line.event === 'token_rejected'));
+    assert.ok(!server.output().includes('private-'));
+  });
+
+  for (const [event, failure] of [
+    ['uncaught_exception', 'throw new TypeError("CRASH-SECRET")'],
+    ['unhandled_rejection', 'Promise.reject(new TypeError("CRASH-SECRET"))'],
+  ]) {
+    test(`stops on an ${event.replace('_', ' ')} without logging its message`, async () => {
+      // Loaded before the server: it waits for the server's handlers, then fails.
+      const preload = `const wait = setInterval(() => {
+        if (!process.listenerCount("uncaughtException")) return;
+        clearInterval(wait);
+        setTimeout(() => { ${failure}; }, 50);
+      }, 5);`;
+      const args = ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, SERVER];
+      const port = await freePort();
+
+      const result = await new Promise((resolve) => {
+        const options = { env: environment({ PORT: String(port) }), timeout: 30_000 };
+        execFile(process.execPath, args, options, (error, stdout, stderr) => {
+          resolve({ exitCode: error?.code ?? 0, output: stdout + stderr });
+        });
+      });
+
+      assert.equal(result.exitCode, 1);
+      assert.ok(!result.output.includes('CRASH-SECRET'), result.output);
+      const line = result.output.split('\n').find((text) => text.includes(`"event":"${event}"`));
+      assert.equal(JSON.parse(line).errorName, 'TypeError');
+    });
+  }
+
   test('stops on a short JWT_SECRET without printing it', async () => {
     const result = await runToExit({ JWT_SECRET: SECRET });
     assertSafeFailure(result, /JWT_SECRET must be at least 32 characters/);

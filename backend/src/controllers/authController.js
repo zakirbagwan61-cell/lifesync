@@ -5,10 +5,14 @@ export function createAuthController(authService) {
 
   return {
     async register(req, res) {
-      send(res, await authService.register(req.validated.body), 201);
+      const session = await authService.register(req.validated.body);
+      res.locals.userId = session.user.id; // for the request log
+      send(res, session, 201);
     },
     async login(req, res) {
-      send(res, await authService.login(req.validated.body));
+      const session = await authService.login(req.validated.body);
+      res.locals.userId = session.user.id; // for the request log
+      send(res, session);
     },
     async logout(req, res) {
       await authService.logout(req.session);

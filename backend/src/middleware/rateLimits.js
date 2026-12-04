@@ -1,6 +1,7 @@
 // Limits how often requests may be made. Counts are kept in memory and reset on restart.
 import { rateLimit } from 'express-rate-limit';
 import { HttpError } from '../utils/httpError.js';
+import { createEventLog, describeError } from '../utils/logger.js';
 
 const MINUTE = 60 * 1000;
 
@@ -17,8 +18,23 @@ export const DEFAULT_RATE_LIMITS = {
 const tooMany = () =>
   new HttpError(429, 'TOO_MANY_REQUESTS', 'Too many attempts. Please try again later');
 
-export function createRateLimits(overrides = {}) {
+// The library warns about wrong settings on the console, with the full error. Only the kind and the
+// code of that warning are logged.
+function libraryLogger(logger) {
+  const log = createEventLog({ write: (line) => logger.error(line) });
+  const report = (level) => (error) =>
+    log(level, 'rate_limit_warning', { ...describeError(error), errorCode: error?.code });
+  return { warn: report('warn'), error: report('error') };
+}
+
+export function createRateLimits(overrides = {}, { logger = console } = {}) {
   const settings = { ...DEFAULT_RATE_LIMITS, ...overrides };
+  const warnings = libraryLogger(logger);
+  // Names the limit for the request log, then refuses.
+  const refuse = (identifier, res, next) => {
+    res.locals.limit = identifier;
+    next(tooMany());
+  };
 
   // `identifier` names the limit in the RateLimit headers. Without one, two limits with the same
   // numbers could not be told apart. A limiter counts per IP address unless given a keyGenerator.
@@ -27,7 +43,8 @@ export function createRateLimits(overrides = {}) {
       identifier,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      handler: (_req, _res, next) => next(tooMany()),
+      logger: warnings,
+      handler: (_req, res, next) => refuse(identifier, res, next),
       ...options,
     });
 
@@ -43,7 +60,7 @@ export function createRateLimits(overrides = {}) {
       handler: (req, res, next) => {
         const waitMs = req.emailRateLimit.resetTime.getTime() - Date.now();
         res.set('Retry-After', String(Math.max(1, Math.ceil(waitMs / 1000))));
-        next(tooMany());
+        refuse('login-email', res, next);
       },
     });
 

@@ -4,6 +4,7 @@ import express from 'express';
 import { createAuthenticate } from './middleware/authenticate.js';
 import { createErrorHandler, notFound } from './middleware/errorHandler.js';
 import { createRateLimits } from './middleware/rateLimits.js';
+import { REQUEST_ID_HEADER, createRequestLog } from './middleware/requestLog.js';
 import { createSecurityHeaders } from './middleware/securityHeaders.js';
 import { createActivityRouter } from './routes/activityRoutes.js';
 import { createAppointmentRouter } from './routes/appointmentRoutes.js';
@@ -30,19 +31,24 @@ import { createSubscriptionService } from './services/subscriptionService.js';
 import { createReminderService } from './services/reminderService.js';
 import { createSearchService } from './services/searchService.js';
 import { createTaskService } from './services/taskService.js';
+import { createEventLog } from './utils/logger.js';
 import { createPasswordHasher } from './utils/passwords.js';
 import { createRecordLimits } from './utils/recordLimits.js';
 import { createTokenService } from './utils/tokens.js';
 
-// So that a browser frontend can tell how long to wait after "too many attempts".
-const EXPOSED_HEADERS = ['RateLimit', 'RateLimit-Policy', 'Retry-After'];
+// So that a browser frontend can tell how long to wait after "too many attempts", and can quote the
+// ID of a request that went wrong.
+const EXPOSED_HEADERS = ['RateLimit', 'RateLimit-Policy', 'Retry-After', REQUEST_ID_HEADER];
 
+// `logger.error(line)` receives unexpected errors. `eventSink(line)` receives the request and security
+// log; without it that log is off.
 // `clock`, `hashRounds`, `rateLimits` and `recordLimits` exist so that tests can control them.
 export function createApp({
   store,
   jwtSecret,
   corsOrigins = [],
   logger = console,
+  eventSink,
   showStack = false,
   production = false,
   clock,
@@ -70,12 +76,15 @@ export function createApp({
   const calendarService = createCalendarService({ store, clock });
   const searchService = createSearchService({ store });
   const dataService = createDataService({ store, authService, clock });
-  const limits = createRateLimits(rateLimits);
+  const limits = createRateLimits(rateLimits, { logger });
+  const eventLog = eventSink && createEventLog({ write: eventSink });
 
   const app = express();
   app.disable('x-powered-by');
 
-  // First, so that every answer carries them, errors and preflight answers included.
+  // First, so that every request gets an ID and is logged, including those refused below.
+  app.use(createRequestLog(eventLog));
+  // Early, so that every answer carries them, errors and preflight answers included.
   app.use(createSecurityHeaders({ production }));
   // Only the listed browser origins may read responses. No cookies are allowed.
   app.use(cors({ origin: corsOrigins, exposedHeaders: EXPOSED_HEADERS }));
