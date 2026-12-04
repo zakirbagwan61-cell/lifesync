@@ -6,8 +6,8 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 
 ## Status
 
-- **Frontend:** a working React app. All data is saved in your browser's LocalStorage.
-- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend is not connected to it.
+- **Frontend:** a working React app. All data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend; it does not move your data there yet.
+- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend uses it only for accounts, and only in API mode.
 
 > **Your data and privacy:** everything you enter, **including document numbers such as Aadhaar or PAN**, is stored **unencrypted** in the browser you use. Anyone with access to that browser profile can read it. Clearing the site's data deletes it.
 
@@ -32,7 +32,7 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 |---|---|
 | UI | React 18, JavaScript (JSX), plain CSS, Lucide React icons |
 | Routing | React Router 7 (`react-router-dom`) |
-| State and storage | React Context and Hooks, browser LocalStorage |
+| State and storage | React Context and Hooks, browser LocalStorage (sessionStorage for the login token in API mode) |
 | Build | Vite 8 |
 | Tests | Vitest 4, Testing Library, jsdom |
 | Quality | ESLint 9, GitHub Actions |
@@ -90,7 +90,7 @@ GitHub Actions runs `npm ci` and these three checks on every pull request and on
 
 ### Backend
 
-The app does not need the backend. To run it on its own:
+By default the app does not need the backend. To run the backend:
 
 ```bash
 cd backend
@@ -99,6 +99,24 @@ npm run dev
 ```
 
 It listens on http://127.0.0.1:5000 and needs no database or settings file. `npm run lint` and `npm test` check it, and `.github/workflows/backend-ci.yml` runs both. See the [backend guide](backend/BACKEND.md).
+
+### API mode (sign-in)
+
+API mode puts registration and sign-in in front of the app, using the backend's accounts. Start the backend as above, then in a second terminal (PowerShell):
+
+```powershell
+cd frontend
+$env:VITE_DATA_SOURCE = 'api'
+npm run dev
+```
+
+In bash, use `VITE_DATA_SOURCE=api npm run dev`. To return to the default LocalStorage mode in PowerShell, run `Remove-Item Env:VITE_DATA_SOURCE` and restart the server.
+
+- **Your data does not move to the account.** After signing in, every page still reads and writes this browser's LocalStorage, so anyone who signs in on this browser sees the same data.
+- Accounts are lost whenever the backend restarts. Do not use a real password.
+- The login token is kept in `sessionStorage`: it survives a reload, ends with the tab and expires after one day.
+- **Sign out** ends the account's sessions on all devices.
+- The development and preview servers forward `/api` to http://127.0.0.1:5000 (set `API_PROXY_TARGET` for another address). There is no production setup for API mode yet.
 
 ## Browser support and hosting
 

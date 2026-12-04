@@ -1,7 +1,7 @@
 # LifeSync Frontend: Developer Guide
 
 **Stack:** React 18 + Vite 8, JavaScript, plain CSS, React Router 7, Lucide React, Hooks + Context API.
-**Data:** browser LocalStorage. **The backend has not been implemented**, and the app makes no API calls.
+**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md); the modules are not connected to it yet.
 
 For a feature overview, see the [project README](../README.md).
 
@@ -11,6 +11,7 @@ For a feature overview, see the [project README](../README.md).
 - [Routing](#routing)
 - [Context API](#context-api)
 - [LocalStorage](#localstorage)
+- [API mode and accounts](#api-mode-and-accounts)
 - [Dates, forms and reminders](#dates-forms-and-reminders)
 - [Themes and styling](#themes-and-styling)
 - [Accessibility](#accessibility)
@@ -54,19 +55,24 @@ frontend/
     ├── main.jsx            entry point: providers and global styles
     ├── App.jsx             route table
     ├── context/            AppContext, ConfirmContext, ToastContext
+    ├── api/                client for the backend
+    ├── auth/               API mode: session, auth context, route guard, form rules
+    ├── data/               data-source switch (local or api)
     ├── pages/              Dashboard, Bills, Documents, Subscriptions, Tasks,
-    │                       Reminders, CalendarPage, Activity, Search, NotFound
+    │                       Reminders, CalendarPage, Activity, Search, NotFound,
+    │                       Login, Register
     ├── components/
     │   ├── layout/         AppLayout, Sidebar, Topbar, QuickAdd
     │   ├── common/         Modal, ItemForm, Tabs, PageHeader, EmptyState, StatCard,
     │   │                   StatusBadge, ErrorBoundary, SaveWarning
+    │   ├── auth/           sign-in layout and form, session screens, local data notice
     │   ├── dashboard/      NeedsAttention
     │   ├── insights/       SmartInsights (spending, productivity, recommendations)
     │   └── charts/         SVG area, bar and donut charts, chart data functions
     ├── hooks/              storage, theme, dates, focus, accessibility and UI hooks
     ├── utils/              logic without UI: dates, reminders, search, insights,
     │                       validation, form fields, storage checks and more
-    ├── styles/             index, components, charts, insights, feedback (CSS)
+    ├── styles/             index, components, charts, insights, feedback, auth (CSS)
     └── test/               shared test setup, fixtures and helpers
 ```
 
@@ -82,10 +88,11 @@ Test files (`*.test.js` and `*.test.jsx`) sit next to the code they cover.
 StrictMode
 └── ErrorBoundary          last line of defence: full-screen error message
     └── BrowserRouter      routing
-        └── AppProvider    all app data and actions
-            └── ConfirmProvider    "Are you sure?" dialogs
-                └── ToastProvider  messages with Undo
-                    └── App        route table
+        └── AuthRoot       API mode: sign-in first (passes straight through in local mode)
+            └── AppProvider    all app data and actions
+                └── ConfirmProvider    "Are you sure?" dialogs
+                    └── ToastProvider  messages with Undo
+                        └── App        route table
 ```
 
 How data flows:
@@ -101,7 +108,7 @@ How data flows:
 
 ## Routing
 
-Declared in `App.jsx`. Every page is a child of the `AppLayout` route and appears in its `<Outlet />`.
+Declared in `App.jsx` (the sign-in pages of API mode are handled by `AuthRoot`). Every page is a child of the `AppLayout` route and appears in its `<Outlet />`.
 
 | Path | Page |
 |---|---|
@@ -130,8 +137,9 @@ Declared in `App.jsx`. Every page is a child of the `AppLayout` route and appear
 | `AppContext` | `useApp()` | Data, and the actions that change it |
 | `ConfirmContext` | `useConfirm()` | `await confirm({ title, message })` returns `true` or `false` |
 | `ToastContext` | `useToast()` | A short message with an optional Undo action |
+| `AuthContext` | `useAuth()` | API mode: `status`, `user`, `login`, `register`, `logout` |
 
-Each hook throws an error when used outside its provider.
+Each hook throws an error when used outside its provider, except `useAuth()`, which returns `null` in local mode.
 
 `useApp()` exposes:
 
@@ -185,10 +193,37 @@ The data keys are stored as JSON, the theme as plain text and a backup as the or
 
 Two ways to restore sample data:
 
-- **Reset demo data** (sidebar) replaces bills, documents, subscriptions, tasks and appointments, and clears activity and snoozes. The name and theme stay.
+- **Reset demo data** (sidebar, local mode only) replaces bills, documents, subscriptions, tasks and appointments, and clears activity and snoozes. The name and theme stay.
 - **The error screen's reset**, after confirmation, deletes every key starting with `lifesync_` and reloads. The theme stays.
 
 When changing a saved data shape, keep existing users' data readable. There is no migration system.
+
+---
+
+## API mode and accounts
+
+`VITE_DATA_SOURCE`, set in the shell when Vite starts or builds, chooses the mode. Only `api` selects API mode; anything else means local mode, which has no sign-in, sends no requests and does not use `sessionStorage`. The [README](../README.md#api-mode-sign-in) shows how to run it.
+
+| Part | Role |
+|---|---|
+| `api/client.js` | Requests to `/api`; failures become `ApiError`. `onUnauthorized` reports a refused token |
+| `data/dataSource.js` | Resolves the mode and creates the client |
+| `auth/session.js` | Keeps `{ token, expiresAt }` in `sessionStorage` under `lifesync_session` (in memory if blocked) |
+| `auth/AuthContext.jsx` | Restore, register, sign in, sign out and rechecks |
+| `auth/AuthRoot.jsx` | Decides between loading, sign-in pages and the app |
+| `auth/validation.js` | Form rules matching the backend, and error wording |
+
+**Routes in API mode:** while signed out, every address leads to `/login` (or `/register`), and the requested page opens after sign-in. While signed in, those two addresses lead to the Dashboard. After a deliberate sign-out the last page is not remembered.
+
+**Session rules:**
+
+- A saved token is verified with `GET /api/auth/me` before the app starts. If the server cannot be reached, the token is kept and Retry and Sign out are offered.
+- The token is checked again when the tab becomes visible and when it should have expired. Only a refusal from the server signs you out; a failed recheck changes nothing.
+- Sign-out asks for confirmation and ends all sessions of the account. If the server does not confirm it, the tab is signed out anyway and a warning says the session may still be active.
+
+**What differs inside the app:** a notice that data is still stored only in this browser, the account name and Sign out in the sidebar, and no Reset demo data button. The Dashboard greeting still uses `lifesync_user`. Everything else, including saving to LocalStorage, works as in local mode. The error screen's reset is also unchanged.
+
+**Limits:** signing in does not protect or separate LocalStorage data. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
 
 ---
 
@@ -224,7 +259,7 @@ When changing a saved data shape, keep existing users' data readable. There is n
 
 ## Testing
 
-Vitest 4 with Testing Library. The suite has **23 test files and 473 tests**.
+Vitest 4 with Testing Library. The suite has **30 test files and 655 tests**.
 
 ```bash
 npm test
@@ -244,7 +279,7 @@ The last command runs a single file.
 
 | File | Purpose |
 |---|---|
-| `setup.js` | For jsdom tests: DOM matchers, cleanup, empty storage after each test, and missing browser features |
+| `setup.js` | For jsdom tests: DOM matchers, cleanup, empty LocalStorage and sessionStorage after each test, and missing browser features |
 | `fixtures.js` | Fixed sample data; its "today" is 24 November 2026 |
 | `render.jsx` | `renderApp(route)` renders the whole app with fixed data in a `MemoryRouter`; `freezeToday()` fixes the date |
 | `timezone.js` | Run code in different time zones and set a fake "now" |
@@ -273,7 +308,7 @@ It has read-only repository access and does not deploy.
 
 ## Phase history and status
 
-**Original rule:** one phase at a time, each ending with a working, testable app. The plan paired frontend phase N with backend phase N ([backend plan](../backend/BACKEND.md)). Frontend phases 1 to 9 were completed first, using LocalStorage; no backend phase has started.
+**Original rule:** one phase at a time, each ending with a working, testable app. The plan paired frontend phase N with backend phase N ([backend plan](../backend/BACKEND.md)). Frontend phases 1 to 9 were completed first, using LocalStorage; the backend was built afterwards.
 
 The checklists below summarise each phase. Some wording has been corrected to match the code, and notes mark later changes.
 
@@ -361,9 +396,9 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 - [x] Upgrades to Vite 8, Vitest 4 and React Router 7
 - [x] Line-ending and editor settings, and GitHub Actions CI
 
-### Phase 10: Backend integration (not started; after backend Phase 2+)
-- [ ] `src/api/` client (fetch wrapper with auth token)
-- [ ] Login and Register pages, protected routes, auth context
+### Phase 10: Backend integration (in progress)
+- [x] `src/api/` client (fetch wrapper with auth token), development proxy and data-source switch
+- [x] Login and Register pages, protected routes, auth context
 - [ ] Replace localStorage calls in `AppContext` with API calls, one module at a time
 - [ ] Loading and error handling for network calls
 - [ ] Optional: one-time import of existing localStorage data to the server
@@ -384,4 +419,4 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 | 8 | Calendar, Search, Quick Add | Done |
 | 9 | Polish | Done |
 | After 9 | Redesign, insights, safety, quality tooling | Done |
-| 10 | Backend integration | Not started |
+| 10 | Backend integration | In progress: accounts only |

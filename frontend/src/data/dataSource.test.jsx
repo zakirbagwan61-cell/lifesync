@@ -14,7 +14,7 @@ const seedExistingData = () => {
   seedStorage(storageFixture())
   // the fixture has no name; without one the app saves its default, as it always has
   localStorage.setItem('lifesync_user', JSON.stringify('Asha'))
-  localStorage.setItem('lifesync_theme', 'dark')
+  localStorage.setItem('lifesync-theme', 'dark')
   localStorage.setItem('lifesync_bills_unreadable_backup', '{not json')
   localStorage.setItem('another_app', 'keep me')
 }

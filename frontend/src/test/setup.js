@@ -9,6 +9,7 @@ if (typeof document !== 'undefined') {
   afterEach(() => {
     cleanup()
     localStorage.clear() // every test starts with empty storage, so no test depends on another
+    sessionStorage.clear()
   })
 
   // Features the app uses that jsdom does not provide.

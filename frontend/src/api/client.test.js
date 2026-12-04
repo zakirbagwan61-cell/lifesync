@@ -182,3 +182,25 @@ describe('no answer', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 })
+
+describe('a refused token', () => {
+  const run = async (response, token) => {
+    const onUnauthorized = vi.fn()
+    const { api } = setup(response, { getToken: () => token, onUnauthorized })
+    await failureOf(api.get('/auth/me'))
+    return onUnauthorized
+  }
+
+  it('is reported with the token that was sent', async () => {
+    const heard = await run(refused({ code: 'UNAUTHORIZED' }, { status: 401 }), 'old-token')
+    expect(heard).toHaveBeenCalledExactlyOnceWith('old-token')
+  })
+
+  it.each([
+    ['a wrong password', refused({ code: 'INVALID_CREDENTIALS' }, { status: 401 }), 't'],
+    ['another failure', refused({ code: 'INTERNAL_ERROR' }, { status: 500 }), 't'],
+    ['a request without a token', refused({ code: 'UNAUTHORIZED' }, { status: 401 }), null],
+  ])('is not reported for %s', async (_name, response, token) => {
+    expect(await run(response, token)).not.toHaveBeenCalled()
+  })
+})

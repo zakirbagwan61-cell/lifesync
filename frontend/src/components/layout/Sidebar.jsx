@@ -10,9 +10,12 @@ import {
   History,
   Sparkles,
   RotateCcw,
+  LogOut,
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { useConfirm } from '../../context/ConfirmContext'
+import { useAuth } from '../../auth/AuthContext'
+import { confirmSignOut } from '../auth/SessionStatus'
 
 // The sidebar menu, grouped into sections. Add a line to a group to add a menu item.
 const sections = [
@@ -46,6 +49,7 @@ const sections = [
 export default function Sidebar({ isOpen, onClose }) {
   const { resetAllData } = useApp()
   const confirm = useConfirm()
+  const auth = useAuth() // null in LocalStorage mode
 
   const handleReset = async () => {
     const ok = await confirm({
@@ -94,10 +98,22 @@ export default function Sidebar({ isOpen, onClose }) {
         </nav>
 
         <div className="sidebar-footer">
-          <button onClick={handleReset}>
-            <RotateCcw size={18} />
-            Reset demo data
-          </button>
+          {auth ? (
+            <>
+              <p className="sidebar-account">
+                Signed in as <strong>{auth.user.name}</strong>
+              </p>
+              <button onClick={() => confirmSignOut(confirm, auth.logout, onClose)} disabled={auth.signingOut}>
+                <LogOut size={18} />
+                {auth.signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </>
+          ) : (
+            <button onClick={handleReset}>
+              <RotateCcw size={18} />
+              Reset demo data
+            </button>
+          )}
         </div>
       </aside>
 

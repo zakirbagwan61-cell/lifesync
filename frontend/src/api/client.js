@@ -8,7 +8,8 @@
 // caller cancels it through `signal`: then the usual AbortError comes through.
 //
 // The client keeps nothing: it does not read or write any browser storage. A login token, when there
-// is one, is supplied by the `getToken` function.
+// is one, is supplied by the `getToken` function. When the backend refuses that token,
+// `onUnauthorized(token)` is told which one it was.
 
 export const DEFAULT_BASE_URL = '/api' // relative: the Vite proxy forwards it in development
 export const DEFAULT_TIMEOUT_MS = 30000
@@ -79,6 +80,7 @@ export function createApiClient({
   baseUrl = DEFAULT_BASE_URL,
   fetch: fetchImpl = (...args) => globalThis.fetch(...args),
   getToken,
+  onUnauthorized,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
   const base = baseUrl.replace(/\/+$/, '')
@@ -125,7 +127,13 @@ export function createApiClient({
       signal?.removeEventListener('abort', cancel)
     }
 
-    return readAnswer(response, text)
+    try {
+      return readAnswer(response, text)
+    } catch (error) {
+      // Not for a wrong password at sign-in, which is also a 401 but has another code.
+      if (token && error.status === 401 && error.code === 'UNAUTHORIZED') onUnauthorized?.(token)
+      throw error
+    }
   }
 
   const using = (method) => (path, options) => request(path, { ...options, method })

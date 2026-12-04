@@ -1,0 +1,93 @@
+/* Styles for what API mode adds: the sign-in screens, the local data notice and the account in the
+   sidebar. Colours and spacing come from the tokens in index.css, so both themes work. */
+
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.auth-card h1 {
+  font-size: 22px;
+  color: var(--text-heading);
+}
+
+.auth-banner {
+  align-items: flex-start;
+  margin-bottom: 0;
+  font-size: 13px;
+}
+
+.auth-banner-info {
+  background: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 35%, transparent);
+  color: var(--info-text);
+}
+
+.auth-form-error {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  font-size: 13px;
+}
+
+.auth-submit {
+  width: 100%;
+}
+
+.auth-switch {
+  text-align: center;
+  font-size: 14px;
+}
+
+.auth-switch a {
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.local-data-notice {
+  align-items: flex-start;
+  margin: var(--space-3) var(--space-8) 0;
+}
+
+.local-data-notice p {
+  min-width: 0;
+}
+
+.sidebar-account {
+  padding: 0 var(--space-3) var(--space-3);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sidebar-account strong {
+  display: block;
+  font-size: 14px;
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .local-data-notice {
+    margin: var(--space-3) var(--space-4) 0;
+  }
+}
