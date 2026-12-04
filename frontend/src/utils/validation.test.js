@@ -175,6 +175,48 @@ describe('amount limits', () => {
     expect(check(billFields, { ...validBill, amount })).toEqual({ amount: 'Amount can have at most 2 decimal places' })
   })
 
+  // Large amounts once failed: multiplying by 100 adds more rounding noise than a fixed tolerance allows.
+  describe('large and boundary amounts', () => {
+    const subscription = { name: 'Netflix', cost: '1', cycle: 'Monthly', nextRenewal: '2026-12-01', autoRenew: true }
+    const amountError = (amount) => check(billFields, { ...validBill, amount }).amount
+    const costError = (cost) => check(subscriptionFields, { ...subscription, cost }).cost
+
+    it.each([
+      '8388608.46', '8388608.47', '9999999.01', '9999999.98', '9999999.99',
+      '10000000', '10000000.0', '10000000.00', 8388608.46,
+    ])('accepts %s for bill amount and subscription cost', (value) => {
+      expect(amountError(value)).toBeUndefined()
+      expect(costError(value)).toBeUndefined()
+    })
+
+    it.each([
+      ['from 1 paisa to ₹1,000', 1, 100_000],
+      ['around 2 to the power 23, where the bug started', 838_850_000, 838_870_000],
+      ['up to the ₹1 crore limit', 999_900_000, 1_000_000_000],
+    ])('accepts every paise value %s', (_label, from, to) => {
+      const rejected = []
+      for (let paise = from; paise <= to; paise += 1) {
+        // The same text a user would type, e.g. "8388608.46"
+        const typed = `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`
+        if (validateFields([billFields[2]], { amount: typed }).amount) rejected.push(typed)
+      }
+      expect(rejected.slice(0, 5)).toEqual([])
+    })
+
+    it.each([
+      '0.005', '1.005', '1.0000001', '99999.999', '1234567.891',
+      '8388608.461', '8388608.465', '9999999.991', '9999999.999', '9999999.990001',
+    ])('rejects a third or later decimal place: %s', (value) => {
+      expect(amountError(value)).toBe('Amount can have at most 2 decimal places')
+      expect(costError(value)).toBe('Cost can have at most 2 decimal places')
+    })
+
+    it.each(['10000000.01', '10000000.001', '10000001', '99999999.99'])('rejects %s as above the maximum', (value) => {
+      expect(amountError(value)).toBe('Amount cannot be more than 1,00,00,000')
+      expect(costError(value)).toBe('Cost cannot be more than 1,00,00,000')
+    })
+  })
+
   it('reports a negative number on a field that is not "positive" with the short label', () => {
     const fields = [{ name: 'qty', label: 'Quantity (units)', type: 'number' }]
     expect(validateFields(fields, { qty: '-1' })).toEqual({ qty: 'Quantity cannot be negative' })
