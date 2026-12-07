@@ -6,7 +6,8 @@ import QuickAdd from './QuickAdd'
 import useRouteAccessibility from '../../hooks/useRouteAccessibility'
 import ErrorBoundary from '../common/ErrorBoundary'
 import SaveWarning from '../common/SaveWarning'
-import LocalDataNotice from '../auth/LocalDataNotice'
+import ReadOnlyNotice from '../auth/ReadOnlyNotice'
+import { useAuth } from '../../auth/AuthContext'
 
 // The shell shown on every page: sidebar + topbar, and the current page inside <Outlet />.
 export default function AppLayout() {
@@ -14,6 +15,7 @@ export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false) // only matters on mobile
   const [quickAddOpen, setQuickAddOpen] = useState(false)
   useRouteAccessibility() // page title + focus on the new page's heading
+  const apiMode = useAuth() !== null
 
   // "Skip to content": jump past the sidebar and top bar. Handled here (not as a #hash link)
   // so the address bar stays clean and the router is not involved.
@@ -33,13 +35,13 @@ export default function AppLayout() {
           onMenuClick={() => setSidebarOpen(true)}
           onQuickAdd={() => setQuickAddOpen(true)}
         />
-        <LocalDataNotice />
+        <ReadOnlyNotice />
         <SaveWarning />
         <main className="page" id="main-content" tabIndex={-1}>
           {/* Keyed by route so each page fades in gently when you navigate */}
           <div className="page-content" key={location.pathname}>
             {/* One broken page shows a message here while the menu keeps working */}
-            <ErrorBoundary compact resetKey={location.pathname}>
+            <ErrorBoundary compact resetKey={location.pathname} apiMode={apiMode}>
               <Outlet />
             </ErrorBoundary>
           </div>

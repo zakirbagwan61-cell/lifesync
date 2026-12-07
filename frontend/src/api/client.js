@@ -1,4 +1,4 @@
-// A small client for the LifeSync backend (see backend/API.md). No page uses it yet.
+// A small client for the LifeSync backend (see backend/API.md).
 //
 //   const api = createApiClient()
 //   const { bills } = await api.get('/bills', { query: { status: 'pending' } })

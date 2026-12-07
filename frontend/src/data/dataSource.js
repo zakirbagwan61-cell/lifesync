@@ -1,8 +1,8 @@
 // Chooses where the app's data comes from.
 //
 //   local  the browser's LocalStorage (the default)
-//   api    the LifeSync backend. So far only accounts use it (see auth/): no module is connected
-//          yet, so after signing in the pages keep using LocalStorage.
+//   api    the LifeSync backend: sign-in first (see auth/), then the pages show the account's data,
+//          read-only (see context/AccountData.jsx).
 //
 // The choice is a build setting, VITE_DATA_SOURCE, given in the shell when Vite starts. It is not
 // saved in the browser, and choosing a source never reads, copies, changes or clears saved data.

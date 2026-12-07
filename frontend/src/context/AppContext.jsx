@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect } from 'react'
+import { useAuth } from '../auth/AuthContext'
 import useLocalStorage from '../hooks/useLocalStorage'
+import AccountData from './AccountData'
 import { generateId, todayString, addDays, addMonths } from '../utils/helpers'
 import { reopenBillInList } from '../utils/bills'
 import { isPlainObject, isRecordList, isText } from '../utils/storage'
@@ -73,7 +75,8 @@ function createSeedAppointments() {
 // Short name used for a document in the activity log.
 const docLabel = (d) => (d ? `${d.type} (${d.holder})` : 'Document')
 
-export function AppProvider({ children }) {
+// LocalStorage mode (the default): the data saved in this browser.
+function LocalAppProvider({ children }) {
   const [userName, setUserName] = useLocalStorage('lifesync_user', 'Friend', isText)
   const [bills, setBills, getBills] = useLocalStorage('lifesync_bills', createSeedBills(), isRecordList)
   const [documents, setDocuments, getDocuments] = useLocalStorage('lifesync_documents', createSeedDocuments(), isRecordList)
@@ -336,6 +339,18 @@ export function AppProvider({ children }) {
   }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+// Signed in (API mode) the account's data is shown, and the LocalStorage data layer is never started.
+export function AppProvider({ children }) {
+  const auth = useAuth() // null in LocalStorage mode
+  if (!auth) return <LocalAppProvider>{children}</LocalAppProvider>
+  return (
+    // keyed by account, so one account's data is never carried over to another
+    <AccountData key={auth.user?.id}>
+      {(value) => <AppContext.Provider value={value}>{children}</AppContext.Provider>}
+    </AccountData>
+  )
 }
 
 // Custom hook so pages can write: const { bills } = useApp()

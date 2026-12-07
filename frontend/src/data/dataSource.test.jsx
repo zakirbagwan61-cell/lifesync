@@ -95,7 +95,7 @@ describe('saved LocalStorage data', () => {
     expect(everythingSaved()).toEqual(before)
   })
 
-  it.each([undefined, 'api'])('is what the app shows and keeps when VITE_DATA_SOURCE is %s', (value) => {
+  it.each([undefined, 'api'])('is what the app shows and keeps without sign-in, when VITE_DATA_SOURCE is %s', (value) => {
     vi.stubEnv('VITE_DATA_SOURCE', value)
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)

@@ -1,5 +1,4 @@
-// Reads one account's data from the backend, in the shapes the pages already use. Nothing in the app
-// calls it yet.
+// Reads one account's data from the backend, in the shapes the pages already use.
 //
 //   const data = await loadAccountData(api, { signal })
 //   // { bills, documents, subscriptions, tasks, appointments, activity, snoozes }

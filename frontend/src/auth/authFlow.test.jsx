@@ -9,6 +9,7 @@ import { ConfirmProvider } from '../context/ConfirmContext'
 import { ToastProvider } from '../context/ToastContext'
 import { freezeToday } from '../test/render'
 import { seedStorage, storageFixture } from '../test/fixtures'
+import { apiAnswers } from '../test/apiFixtures'
 import AuthRoot, { safeReturnPath } from './AuthRoot'
 import { SESSION_KEY } from './session'
 
@@ -28,6 +29,7 @@ const defaults = {
   'POST /api/auth/login': () => ok({ ...SESSION, user: USER }),
   'POST /api/auth/register': () => ok({ ...SESSION, user: USER }, 201),
   'POST /api/auth/logout': () => ok({ message: 'Signed out on all devices' }),
+  ...Object.fromEntries(Object.entries(apiAnswers()).map(([url, data]) => [`GET ${url}`, () => ok(data)])),
 }
 
 const backend = (routes = {}) => {
@@ -106,7 +108,7 @@ describe('LocalStorage mode (the default)', () => {
     expect(await heading(/good .*, Asha/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reset demo data' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/still stored only in this browser/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/read-only: showing/i)).not.toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
     expect(sessionStorage.getItem(SESSION_KEY)).toBe('left alone')
   })
@@ -147,7 +149,7 @@ describe('API mode, signed out', () => {
     await waitFor(() => expect(sent(fetch, '/api/health')).toHaveLength(1))
     expect(screen.queryByText(/temporary memory storage/i)).not.toBeInTheDocument()
     await signIn(user)
-    expect(await heading(/good .*, Asha/i)).toBeInTheDocument()
+    expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
   })
 
   it('checks the fields before sending anything, and focuses the first problem', async () => {
@@ -167,16 +169,16 @@ describe('signing in', () => {
     await signIn(user)
     expect(await heading('Tasks & Appointments')).toBeInTheDocument()
     expect(at()).toBe('/tasks?tab=tasks')
-    expect(screen.getByText(/still stored only in this browser/i)).toBeInTheDocument()
+    expect(screen.getByText(/read-only: showing your account's data/i)).toBeInTheDocument()
     expect(screen.getByText('Backend Ravi')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).not.toBeInTheDocument()
   })
 
-  it('leaves the Dashboard greeting and saved data as they were', async () => {
+  it('greets with a fixed name and leaves the saved data as it was', async () => {
     const before = everythingSaved()
     const { user } = start('/login')
     await signIn(user)
-    expect(await heading(/good .*, Asha/i)).toBeInTheDocument()
+    expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /Backend Ravi/ })).not.toBeInTheDocument()
     expect(at()).toBe('/')
     expect(everythingSaved()).toEqual(before)

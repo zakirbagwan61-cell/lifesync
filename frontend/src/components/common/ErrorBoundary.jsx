@@ -9,6 +9,7 @@ import { Component, createRef } from 'react'
 //  - around the page content in AppLayout (`compact`): one broken page shows a message in place
 //    while the sidebar and top bar keep working. `resetKey` (the route) clears the error when
 //    the user navigates elsewhere.
+// `apiMode` adds that the reset does not touch the account's data.
 export default class ErrorBoundary extends Component {
   state = { hasError: false, confirmingReset: false }
   keepRef = createRef() // the safe button on the confirmation: it gets focus first
@@ -60,6 +61,8 @@ export default class ErrorBoundary extends Component {
               This permanently deletes every bill, document, subscription, task, appointment and the
               activity history stored in this browser, and restores the sample data. It cannot be undone.
               Your light/dark theme choice is kept.
+              {this.props.apiMode &&
+                ' This deletes only the data saved in this browser. Your account data is not deleted or changed.'}
             </p>
             <div className="form-actions form-actions-center">
               <button

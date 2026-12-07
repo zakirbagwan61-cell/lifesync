@@ -2,12 +2,11 @@
 // API mode is read-only: every control that changes data is shown but disabled.
 // LocalStorage mode must have none of this.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import App from '../App'
 import AuthRoot from '../auth/AuthRoot'
-import { AuthProvider } from '../auth/AuthContext'
 import { SESSION_KEY } from '../auth/session'
 import QuickAdd from '../components/layout/QuickAdd'
 import { AppProvider } from '../context/AppContext'
@@ -16,17 +15,22 @@ import { ToastProvider } from '../context/ToastContext'
 import { READ_ONLY_HINT } from '../hooks/useReadOnly'
 import useReminderActions from '../hooks/useReminderActions'
 import { seedStorage, storageFixture } from '../test/fixtures'
+import { apiAnswers, dataFetch, emptyAnswers, ok } from '../test/apiFixtures'
 import { freezeToday, renderApp } from '../test/render'
 
 const SESSION = { token: 'test-token', expiresAt: '2099-01-01T00:00:00.000Z' }
 const USER = { id: 'u1', name: 'Backend Ravi', email: 'ravi@example.test' }
 
-const ok = (data) => new Response(JSON.stringify({ success: true, data }))
-const backend = () => vi.fn(async () => ok({ user: USER }))
+// One snoozed reminder, so that Unsnooze has something to act on.
+const accountWithSnooze = () =>
+  apiAnswers({ '/api/reminders/snoozes': { snoozes: [{ reminderId: 'task-t-fees', snoozedUntil: '2026-11-27' }] } })
+
+const backend = (answers = accountWithSnooze()) =>
+  vi.fn(dataFetch({ answers, replies: { '/api/auth/me': () => ok({ user: USER }) } }))
 
 const everythingSaved = () => Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]))
 
-// One snoozed reminder, so that Unsnooze has something to act on.
+// The same for the data saved in the browser.
 const withSnooze = () => storageFixture({ lifesync_snoozes: { 'task-t-fees': '2026-11-27' } })
 const emptied = () =>
   storageFixture({
@@ -43,12 +47,13 @@ function Location() {
   return <div data-testid="location">{pathname + search}</div>
 }
 
-async function renderApiApp(route, { storage = withSnooze() } = {}) {
-  seedStorage(storage)
+// The browser holds no records, so everything on screen comes from the account.
+async function renderApiApp(route, { answers } = {}) {
+  seedStorage(emptied())
   localStorage.setItem('lifesync_user', JSON.stringify('Asha'))
   localStorage.setItem('lifesync-theme', 'light') // the app saves this on load; not account data
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
-  const fetch = backend()
+  const fetch = backend(answers)
   const user = userEvent.setup()
   render(
     <MemoryRouter initialEntries={[route]}>
@@ -64,7 +69,7 @@ async function renderApiApp(route, { storage = withSnooze() } = {}) {
       </AuthRoot>
     </MemoryRouter>
   )
-  await screen.findByRole('heading', { level: 1 })
+  await screen.findByRole('navigation', { name: 'Main navigation' })
   return { user, fetch }
 }
 
@@ -212,7 +217,7 @@ describe('API mode', () => {
     ['/tasks', undefined, 'Add task'],
     ['/tasks', /Appointments/, 'Add appointment'],
   ])('disables both Add buttons of an empty %s page (%s)', async (route, tab, name) => {
-    const { user } = await renderApiApp(route, { storage: emptied() })
+    const { user } = await renderApiApp(route, { answers: emptyAnswers() })
     await openTab(user, tab)
     const buttons = controlsNamed(name)
     expect(buttons).toHaveLength(2)
@@ -232,26 +237,37 @@ describe('API mode', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/search?q=netflix')
   })
 
+  // Renders its children only once the account's data has loaded.
   const signedInWrapper = ({ children }) => (
     <MemoryRouter>
-      <AuthProvider clientOptions={{ fetch: backend() }}>
+      <AuthRoot dataSource="api" clientOptions={{ fetch: backend() }}>
         <AppProvider>
           <ConfirmProvider>
             <ToastProvider>{children}</ToastProvider>
           </ConfirmProvider>
         </AppProvider>
-      </AuthProvider>
+      </AuthRoot>
     </MemoryRouter>
   )
 
-  it('keeps Quick Add closed even if something asks it to open', () => {
-    render(<QuickAdd isOpen onClose={() => {}} />, { wrapper: signedInWrapper })
+  it('keeps Quick Add closed even if something asks it to open', async () => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
+    render(
+      <>
+        <QuickAdd isOpen onClose={() => {}} />
+        <p>loaded</p>
+      </>,
+      { wrapper: signedInWrapper }
+    )
+    await screen.findByText('loaded')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('ignores the shared reminder actions even when they are called directly', () => {
+  it('ignores the shared reminder actions even when they are called directly', async () => {
     seedStorage(storageFixture())
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
     const { result } = renderHook(() => useReminderActions(), { wrapper: signedInWrapper })
+    await waitFor(() => expect(result.current).not.toBeNull())
     const before = everythingSaved()
     for (const [kind, sourceId] of [
       ['bill', 'b-power'],
