@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { useApp } from '../context/AppContext'
 import { useToast } from '../context/ToastContext'
+import useReadOnly from './useReadOnly'
 
 // Text of the main action button for each kind of reminder.
 export const DONE_LABEL = {
@@ -26,6 +27,7 @@ export default function useReminderActions() {
     markBillPaid, reopenBill, toggleTask, toggleAppointment, renewSubscription, updateSubscription,
   } = useApp()
   const toast = useToast()
+  const { readOnly } = useReadOnly()
 
   // An Undo button can be pressed a few seconds later, so it reads the newest functions from here.
   const latest = useRef({})
@@ -33,6 +35,7 @@ export default function useReminderActions() {
 
   // Run the right action in the right module when the user finishes a reminder.
   const markDone = (r) => {
+    if (readOnly) return
     let undo
     if (r.kind === 'bill') {
       markBillPaid(r.sourceId)
@@ -53,6 +56,7 @@ export default function useReminderActions() {
 
   // Snoozing hides a reminder for a while; Undo brings it straight back.
   const snooze = (r, days) => {
+    if (readOnly) return
     snoozeReminder(r.id, days)
     toast({
       message: `"${r.title}" snoozed for ${days === 30 ? '1 month' : days === 7 ? '1 week' : `${days} day${days === 1 ? '' : 's'}`}`,

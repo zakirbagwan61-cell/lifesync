@@ -16,6 +16,7 @@ import { PRIORITIES, taskFields, appointmentFields } from '../utils/fields'
 import { useConfirm } from '../context/ConfirmContext'
 import { dueStatus, formatTime } from '../utils/display'
 import useFocusItem from '../hooks/useFocusItem'
+import useReadOnly from '../hooks/useReadOnly'
 
 const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 } // used for sorting
 
@@ -25,6 +26,7 @@ export default function Tasks() {
     appointments, addAppointment, updateAppointment, deleteAppointment, toggleAppointment,
   } = useApp()
   const confirm = useConfirm()
+  const { lockProps } = useReadOnly()
 
   const [tab, setTab] = useState('tasks') // 'tasks' | 'appointments'
   // Each tab remembers its own status filter: 'pending' | 'completed' | 'all'
@@ -104,7 +106,7 @@ export default function Tasks() {
         title="Tasks & Appointments"
         subtitle="Plan your day with tasks, priorities and appointments."
         action={
-          <button className="btn-primary" onClick={openAdd}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps}>
             <Plus size={18} /> Add {noun}
           </button>
         }
@@ -158,7 +160,7 @@ export default function Tasks() {
           title={`No ${noun}s here`}
           message={`Add a ${noun}, or change the filters above.`}
           action={
-            <button className="btn-primary" onClick={openAdd}>
+            <button className="btn-primary" onClick={openAdd} {...lockProps}>
               <Plus size={18} /> Add {noun}
             </button>
           }
@@ -188,6 +190,7 @@ export default function Tasks() {
                         title={item.completed ? 'Mark as pending' : 'Mark as done'}
                         aria-label={`${item.completed ? 'Mark as pending' : 'Mark as done'}: ${item.title}`}
                         onClick={toggle}
+                        {...lockProps}
                       >
                         {item.completed ? <CheckCircle size={22} /> : <Circle size={22} />}
                       </button>
@@ -213,10 +216,10 @@ export default function Tasks() {
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button className="icon-btn" title="Edit" aria-label={`Edit ${item.title}`} onClick={() => openEdit(item)}>
+                        <button className="icon-btn" title="Edit" aria-label={`Edit ${item.title}`} onClick={() => openEdit(item)} {...lockProps}>
                           <Pencil size={18} />
                         </button>
-                        <button className="icon-btn" title="Delete" aria-label={`Delete ${item.title}`} onClick={() => handleDelete(item)}>
+                        <button className="icon-btn" title="Delete" aria-label={`Delete ${item.title}`} onClick={() => handleDelete(item)} {...lockProps}>
                           <Trash2 size={18} />
                         </button>
                       </div>

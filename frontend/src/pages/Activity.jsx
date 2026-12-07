@@ -7,6 +7,7 @@ import EmptyState from '../components/common/EmptyState'
 import { KIND_ICONS, KIND_TONES, describeActivity } from '../utils/display'
 import { MAX_ACTIVITY, activityLink, groupActivityByDay } from '../utils/activity'
 import { useConfirm } from '../context/ConfirmContext'
+import useReadOnly from '../hooks/useReadOnly'
 
 const TYPES = ['bill', 'document', 'subscription', 'task', 'appointment']
 
@@ -17,6 +18,7 @@ const timeOf = (iso) =>
 export default function Activity() {
   const { activity, clearActivity, bills, documents, subscriptions, tasks, appointments } = useApp()
   const confirm = useConfirm()
+  const { lockProps } = useReadOnly()
   const [typeFilter, setTypeFilter] = useState('All')
 
   // The log is already newest-first; we only filter it and group it by day.
@@ -40,7 +42,7 @@ export default function Activity() {
         subtitle="A record of completed payments, tasks and changes."
         action={
           activity.length > 0 && (
-            <button className="btn-danger" onClick={handleClear}>
+            <button className="btn-danger" onClick={handleClear} {...lockProps}>
               <Trash2 size={16} /> Clear history
             </button>
           )

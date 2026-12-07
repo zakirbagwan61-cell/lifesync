@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext'
 import useTheme from '../../hooks/useTheme'
 import useDebouncedValue from '../../hooks/useDebouncedValue'
 import useToday from '../../hooks/useToday'
+import useReadOnly from '../../hooks/useReadOnly'
 import { buildReminders, groupReminders } from '../../utils/reminders'
 import { buildSearchItems, filterSearchItems, rankSearchResults, searchItemPath } from '../../utils/search'
 import { KIND_ICONS, KIND_TONES } from '../../utils/display'
@@ -49,6 +50,7 @@ export default function Topbar({ onMenuClick, onQuickAdd }) {
     }
   }, [location.pathname])
   const { theme, toggleTheme } = useTheme()
+  const { lockProps } = useReadOnly()
   const { bills, documents, subscriptions, tasks, appointments, snoozes } = useApp()
 
   // The bell shows how many reminders are overdue (read-only: nothing is changed here).
@@ -216,7 +218,7 @@ export default function Topbar({ onMenuClick, onQuickAdd }) {
           {overdue > 0 && <span className="topbar-badge">{overdue > 9 ? '9+' : overdue}</span>}
         </Link>
 
-        <button className="btn-primary" onClick={onQuickAdd} aria-label="Quick Add">
+        <button className="btn-primary" onClick={onQuickAdd} aria-label="Quick Add" {...lockProps}>
           <Plus size={18} />
           <span className="btn-label">Quick Add</span>
         </button>

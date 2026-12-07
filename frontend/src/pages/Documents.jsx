@@ -16,6 +16,7 @@ import { DOC_ALERT_DAYS } from '../utils/reminders'
 import { DOC_TYPES, documentFields } from '../utils/fields'
 import { useConfirm } from '../context/ConfirmContext'
 import useFocusItem from '../hooks/useFocusItem'
+import useReadOnly from '../hooks/useReadOnly'
 
 // One icon per document type.
 const TYPE_ICONS = {
@@ -52,6 +53,7 @@ function expiryText(doc) {
 export default function Documents() {
   const { documents, addDocument, updateDocument, deleteDocument } = useApp()
     const confirm = useConfirm()
+  const { lockProps } = useReadOnly()
 
   const [typeFilter, setTypeFilter] = useState('All')
   const [modalOpen, setModalOpen] = useState(false)
@@ -100,7 +102,7 @@ export default function Documents() {
         title="Documents"
         subtitle="Keep important documents and their expiry dates in one place."
         action={
-          <button className="btn-primary" onClick={openAdd}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps}>
             <Plus size={18} /> Add document
           </button>
         }
@@ -139,7 +141,7 @@ export default function Documents() {
           title="No documents here"
           message="Add a document to track its details and expiry date."
           action={
-            <button className="btn-primary" onClick={openAdd}>
+            <button className="btn-primary" onClick={openAdd} {...lockProps}>
               <Plus size={18} /> Add document
             </button>
           }
@@ -179,10 +181,10 @@ export default function Documents() {
                 {doc.notes && <div className="doc-notes">{doc.notes}</div>}
 
                 <div className="row-actions">
-                  <button className="icon-btn" title="Edit" aria-label={`Edit ${doc.type} (${doc.holder})`} onClick={() => openEdit(doc)}>
+                  <button className="icon-btn" title="Edit" aria-label={`Edit ${doc.type} (${doc.holder})`} onClick={() => openEdit(doc)} {...lockProps}>
                     <Pencil size={18} />
                   </button>
-                  <button className="icon-btn" title="Delete" aria-label={`Delete ${doc.type} (${doc.holder})`} onClick={() => handleDelete(doc)}>
+                  <button className="icon-btn" title="Delete" aria-label={`Delete ${doc.type} (${doc.holder})`} onClick={() => handleDelete(doc)} {...lockProps}>
                     <Trash2 size={18} />
                   </button>
                 </div>

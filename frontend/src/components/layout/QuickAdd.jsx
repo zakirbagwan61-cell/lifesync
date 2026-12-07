@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
+import useReadOnly from '../../hooks/useReadOnly'
 import Modal from '../common/Modal'
 import ItemForm from '../common/ItemForm'
 import { todayString } from '../../utils/helpers'
@@ -23,6 +24,7 @@ const TYPES = [
 // to a type restores its own entries.
 export default function QuickAdd({ isOpen, onClose }) {
   const navigate = useNavigate()
+  const { readOnly } = useReadOnly()
   const { addBill, addTask, addAppointment, addSubscription, addDocument } = useApp()
   const [type, setType] = useState('bill')
   const [carried, setCarried] = useState({}) // values brought over from the previous type
@@ -71,7 +73,7 @@ export default function QuickAdd({ isOpen, onClose }) {
   }
 
   return (
-    <Modal isOpen={isOpen} title="Quick Add" onClose={onClose}>
+    <Modal isOpen={isOpen && !readOnly} title="Quick Add" onClose={onClose}>
       <div className="type-chips">
         {TYPES.map((t) => (
           <button

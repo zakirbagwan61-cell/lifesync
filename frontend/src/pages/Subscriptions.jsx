@@ -12,6 +12,7 @@ import { CYCLES, subscriptionFields } from '../utils/fields'
 import { useConfirm } from '../context/ConfirmContext'
 import { useToast } from '../context/ToastContext'
 import useFocusItem from '../hooks/useFocusItem'
+import useReadOnly from '../hooks/useReadOnly'
 import { renewingSoonCount } from '../utils/subscriptions'
 
 // A subscription is "renewing soon" when it renews within this many days.
@@ -42,6 +43,7 @@ export default function Subscriptions() {
   } = useApp()
   const confirm = useConfirm()
   const toast = useToast()
+  const { lockProps } = useReadOnly()
 
   // An Undo button can be pressed a few seconds later, so it reads the newest function from here.
   const latest = useRef({})
@@ -103,7 +105,7 @@ export default function Subscriptions() {
         title="Subscriptions"
         subtitle="Track renewals and total subscription spending."
         action={
-          <button className="btn-primary" onClick={openAdd}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps}>
             <Plus size={18} /> Add subscription
           </button>
         }
@@ -131,7 +133,7 @@ export default function Subscriptions() {
           title="No subscriptions here"
           message="Add a subscription to track its renewal date and cost."
           action={
-            <button className="btn-primary" onClick={openAdd}>
+            <button className="btn-primary" onClick={openAdd} {...lockProps}>
               <Plus size={18} /> Add subscription
             </button>
           }
@@ -175,19 +177,20 @@ export default function Subscriptions() {
                         aria-label={`Auto-renew for ${sub.name}`}
                         aria-pressed={sub.autoRenew}
                         onClick={() => updateSubscription(sub.id, { autoRenew: !sub.autoRenew })}
+                        {...lockProps}
                       >
                         {sub.autoRenew ? 'On' : 'Off'}
                       </button>
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button className="icon-btn" title="Mark as renewed" aria-label={`Mark ${sub.name} as renewed`} onClick={() => handleRenew(sub)}>
+                        <button className="icon-btn" title="Mark as renewed" aria-label={`Mark ${sub.name} as renewed`} onClick={() => handleRenew(sub)} {...lockProps}>
                           <RefreshCw size={18} />
                         </button>
-                        <button className="icon-btn" title="Edit" aria-label={`Edit ${sub.name}`} onClick={() => openEdit(sub)}>
+                        <button className="icon-btn" title="Edit" aria-label={`Edit ${sub.name}`} onClick={() => openEdit(sub)} {...lockProps}>
                           <Pencil size={18} />
                         </button>
-                        <button className="icon-btn" title="Delete" aria-label={`Delete ${sub.name}`} onClick={() => handleDelete(sub)}>
+                        <button className="icon-btn" title="Delete" aria-label={`Delete ${sub.name}`} onClick={() => handleDelete(sub)} {...lockProps}>
                           <Trash2 size={18} />
                         </button>
                       </div>
