@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Plus, Pencil, Trash2, FileText, Fingerprint, CreditCard, Plane, Car, Shield,
   CheckCircle, Clock, AlertTriangle, AlertCircle,
@@ -17,6 +17,12 @@ import { DOC_TYPES, documentFields } from '../utils/fields'
 import { useConfirm } from '../context/ConfirmContext'
 import useFocusItem from '../hooks/useFocusItem'
 import useReadOnly from '../hooks/useReadOnly'
+import useSaving from '../hooks/useSaving'
+import useToday from '../hooks/useToday'
+import { useAccountWrites } from '../context/AccountWrites'
+import { useToast } from '../context/ToastContext'
+import { NEW_DOCUMENT_KEY, documentKey } from '../data/documentActions'
+import { whenSaved } from '../data/writes'
 
 // One icon per document type.
 const TYPE_ICONS = {
@@ -53,7 +59,11 @@ function expiryText(doc) {
 export default function Documents() {
   const { documents, addDocument, updateDocument, deleteDocument } = useApp()
     const confirm = useConfirm()
-  const { lockProps } = useReadOnly()
+  const { lockProps } = useReadOnly('documents')
+  const { isSaving, savingProps } = useSaving()
+  const apiMode = useAccountWrites() !== null
+  const toast = useToast()
+  useToday() // re-renders at midnight, so the expiry badges and counts stay correct
 
   const [typeFilter, setTypeFilter] = useState('All')
   const [modalOpen, setModalOpen] = useState(false)
@@ -75,25 +85,55 @@ export default function Documents() {
       (a.expiryDate || '9999-12-31').localeCompare(b.expiryDate || '9999-12-31')
     )
 
+  // A form may still be waiting when the user leaves the page: a failure is then said in a message.
+  const onPage = useRef(true)
+  useEffect(() => {
+    onPage.current = true
+    return () => {
+      onPage.current = false
+    }
+  }, [])
+
+  // In API mode a deleted card disappears only after the dialog has closed, taking the focus with it.
+  const deleted = useRef(null)
+  useEffect(() => {
+    if (!deleted.current || documents.some((d) => d.id === deleted.current)) return
+    deleted.current = null
+    if (document.activeElement !== document.body) return
+    const heading = document.querySelector('main h1')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus()
+  }, [documents])
+
+  // Names a document by type and holder, never by its number.
+  const sayFailed = ({ type, holder }) => ({ message }) => toast({ message: `"${type} (${holder})": ${message}` })
+
   const openAdd = () => {
+    if (isSaving(NEW_DOCUMENT_KEY)) return
     setEditingDoc(null)
     setModalOpen(true)
   }
   const openEdit = (doc) => {
+    if (isSaving(documentKey(doc.id))) return
     setEditingDoc(doc)
     setModalOpen(true)
   }
   const closeModal = () => setModalOpen(false)
 
+  // The form stays open until the change is saved.
   const handleSubmit = (values) => {
-    if (editingDoc) updateDocument(editingDoc.id, values)
-    else addDocument(values)
-    closeModal()
+    const result = editingDoc ? updateDocument(editingDoc.id, values, editingDoc) : addDocument(values)
+    return whenSaved(result, closeModal, (outcome) => {
+      if (!onPage.current) sayFailed(editingDoc ?? values)(outcome)
+    })
   }
 
-    const handleDelete = async (doc) => {
+  const handleDelete = async (doc) => {
+    if (isSaving(documentKey(doc.id))) return
     const ok = await confirm({ title: 'Delete document', message: `Delete ${doc.type} (${doc.holder})? This cannot be undone.` })
-    if (ok) deleteDocument(doc.id)
+    if (!ok) return
+    if (apiMode) deleted.current = doc.id
+    whenSaved(deleteDocument(doc.id), undefined, sayFailed(doc))
   }
 
   return (
@@ -102,7 +142,7 @@ export default function Documents() {
         title="Documents"
         subtitle="Keep important documents and their expiry dates in one place."
         action={
-          <button className="btn-primary" onClick={openAdd} {...lockProps}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(NEW_DOCUMENT_KEY)}>
             <Plus size={18} /> Add document
           </button>
         }
@@ -141,7 +181,7 @@ export default function Documents() {
           title="No documents here"
           message="Add a document to track its details and expiry date."
           action={
-            <button className="btn-primary" onClick={openAdd} {...lockProps}>
+            <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(NEW_DOCUMENT_KEY)}>
               <Plus size={18} /> Add document
             </button>
           }
@@ -181,10 +221,10 @@ export default function Documents() {
                 {doc.notes && <div className="doc-notes">{doc.notes}</div>}
 
                 <div className="row-actions">
-                  <button className="icon-btn" title="Edit" aria-label={`Edit ${doc.type} (${doc.holder})`} onClick={() => openEdit(doc)} {...lockProps}>
+                  <button className="icon-btn" title="Edit" aria-label={`Edit ${doc.type} (${doc.holder})`} onClick={() => openEdit(doc)} {...lockProps} {...savingProps(documentKey(doc.id))}>
                     <Pencil size={18} />
                   </button>
-                  <button className="icon-btn" title="Delete" aria-label={`Delete ${doc.type} (${doc.holder})`} onClick={() => handleDelete(doc)} {...lockProps}>
+                  <button className="icon-btn" title="Delete" aria-label={`Delete ${doc.type} (${doc.holder})`} onClick={() => handleDelete(doc)} {...lockProps} {...savingProps(documentKey(doc.id))}>
                     <Trash2 size={18} />
                   </button>
                 </div>

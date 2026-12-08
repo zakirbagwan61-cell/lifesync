@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { DataUnavailable, LoadingData } from '../components/auth/SessionStatus'
 import { createBillActions } from '../data/billActions'
+import { createDocumentActions } from '../data/documentActions'
 import { loadAccountData } from '../data/loadAccountData'
 import { WRITABLE_MODULES } from '../data/writableModules'
 import { IGNORED, changedFields, describeFailure, describeNotSent, failed } from '../data/writes'
@@ -24,12 +25,12 @@ const REFRESH_AFTER_MS = 60_000
 const ignore = () => {}
 
 // The same actions as the LocalStorage data layer. These do nothing yet: each integration step
-// replaces its own (bills: data/billActions.js), and until then the controls that call them are disabled.
+// replaces its own (data/billActions.js, data/documentActions.js), and until then the controls that
+// call them are disabled.
 const ACTIONS = Object.freeze(
   Object.fromEntries(
     [
       'setUserName',
-      'addDocument', 'updateDocument', 'deleteDocument',
       'addSubscription', 'updateSubscription', 'deleteSubscription', 'renewSubscription',
       'addTask', 'updateTask', 'deleteTask', 'toggleTask',
       'addAppointment', 'updateAppointment', 'deleteAppointment', 'toggleAppointment',
@@ -193,6 +194,7 @@ export default function AccountData({ children }) {
   )
 
   const billActions = useMemo(() => createBillActions({ api, write, edit }), [api, write, edit])
+  const documentActions = useMemo(() => createDocumentActions({ write, edit }), [write, edit])
 
   // ----- Refresh -----
   // Only while data is on screen: after a failed first load there is Retry, which never waits.
@@ -220,7 +222,7 @@ export default function AccountData({ children }) {
   return (
     <AccountWritesContext.Provider value={writes}>
       {/* The name is fixed: the one saved in this browser may belong to someone else. */}
-      {children({ userName: 'Friend', ...state.data, ...ACTIONS, ...billActions })}
+      {children({ userName: 'Friend', ...state.data, ...ACTIONS, ...billActions, ...documentActions })}
     </AccountWritesContext.Provider>
   )
 }

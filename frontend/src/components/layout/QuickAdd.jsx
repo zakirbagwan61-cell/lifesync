@@ -24,7 +24,8 @@ const TYPES = [
 
 // A popup that lets the user pick what to add, fill a short form, and save.
 // Switching type keeps what was typed: name, amount and date move to the new form, and going back
-// to a type restores its own entries.
+// to a type restores its own entries. While a save is on its way the type cannot be switched, so the
+// form stays to show whether it worked.
 export default function QuickAdd({ isOpen, onClose }) {
   const navigate = useNavigate()
   const apiMode = useAuth() !== null
@@ -37,6 +38,8 @@ export default function QuickAdd({ isOpen, onClose }) {
   const latest = useRef(null) // what is typed in the form on screen
   const shared = useRef({}) // name, amount and date remembered from every form visited
   const drafts = useRef({}) // what was typed in each type's form before switching away
+  const [saving, setSaving] = useState(false)
+  const waiting = useRef(false) // set at once, so a click right after sending is ignored too
 
   // A fresh start every time the dialog is closed.
   useEffect(() => {
@@ -63,7 +66,7 @@ export default function QuickAdd({ isOpen, onClose }) {
   const kept = hasCarriedChanges(carried, defaults) || hasCarriedChanges(drafts.current[type], defaults)
 
   const switchType = (next) => {
-    if (next === type) return
+    if (waiting.current || next === type) return
     const nextConfig = TYPES.find((t) => t.key === next)
     if (latest.current) drafts.current[type] = latest.current
     shared.current = rememberShared(shared.current, latest.current)
@@ -74,11 +77,22 @@ export default function QuickAdd({ isOpen, onClose }) {
 
   const handleSubmit = (values) => {
     // Once saved, jump to the page so the user sees the new item.
-    return whenSaved(adders[type](values), () => {
+    const result = whenSaved(adders[type](values), () => {
       onClose()
       navigate(current.path)
     })
+    if (!result) return undefined // LocalStorage mode: already saved
+    waiting.current = true
+    setSaving(true)
+    return result.then((outcome) => {
+      waiting.current = false
+      setSaving(false)
+      return outcome
+    })
   }
+
+  // Added to the other types while a save is on its way. Not `disabled`, so a focused one keeps it.
+  const heldProps = (t) => (saving && t.key !== type && canAdd(t) ? { 'aria-disabled': true, 'data-saving': true } : {})
 
   return (
     <Modal isOpen={isOpen && canAdd(current)} title="Quick Add" onClose={onClose}>
@@ -91,6 +105,7 @@ export default function QuickAdd({ isOpen, onClose }) {
             onClick={() => switchType(t.key)}
             disabled={!canAdd(t)}
             title={canAdd(t) ? undefined : READ_ONLY_HINT}
+            {...heldProps(t)}
           >
             {t.label}
           </button>

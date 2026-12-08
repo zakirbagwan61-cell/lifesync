@@ -3,26 +3,19 @@
 // returns; in API mode the message waits for the server's answer.
 import { useRef } from 'react'
 import { useApp } from '../context/AppContext'
-import { useAccountWrites } from '../context/AccountWrites'
 import { useToast } from '../context/ToastContext'
 import { billKey } from '../data/billActions'
 import { whenSaved } from '../data/writes'
-
-// Added to a control whose change is on its way. Not `disabled`, so the keyboard focus stays on it.
-const SAVING = Object.freeze({ 'aria-disabled': true, 'data-saving': true, title: 'Saving…' })
-const IDLE = Object.freeze({})
+import useSaving from './useSaving'
 
 export default function useBillActions() {
   const { markBillPaid, reopenBill, deleteBill } = useApp()
-  const writes = useAccountWrites()
+  const { isSaving, savingProps } = useSaving()
   const toast = useToast()
 
   // An Undo button can be pressed a few seconds later, so it reads the newest function from here.
   const latest = useRef({})
   latest.current = { reopenBill }
-
-  const isSaving = (key) => Boolean(writes?.isSaving(key))
-  const savingProps = (key) => (isSaving(key) ? SAVING : IDLE)
 
   const sayFailed = (title) => ({ message }) => toast({ message: `"${title}": ${message}` })
 

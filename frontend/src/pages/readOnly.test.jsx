@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// In API mode only bills can be changed: every other control that changes data is shown but disabled.
-// LocalStorage mode must have none of this. What the bill controls do is in billWrites.test.jsx.
+// In API mode only bills and documents can be changed: every other control that changes data is shown but
+// disabled. LocalStorage mode must have none of this. What the usable controls do is in
+// billWrites.test.jsx and documentWrites.test.jsx.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -14,7 +15,7 @@ import { ConfirmProvider } from '../context/ConfirmContext'
 import { ToastProvider } from '../context/ToastContext'
 import { READ_ONLY_HINT } from '../hooks/useReadOnly'
 import useReminderActions from '../hooks/useReminderActions'
-import { bills, seedStorage, storageFixture } from '../test/fixtures'
+import { bills, documents, seedStorage, storageFixture } from '../test/fixtures'
 import { apiAnswers, dataFetch, emptyAnswers, ok } from '../test/apiFixtures'
 import { freezeToday, renderApp } from '../test/render'
 
@@ -79,19 +80,20 @@ const PLACES = [
     place: 'Bills, upcoming',
     route: '/bills',
     controls: [],
-    billControls: ['Add bill', 'Mark House rent as paid', 'Edit House rent', 'Delete House rent'],
+    usable: ['Add bill', 'Mark House rent as paid', 'Edit House rent', 'Delete House rent'],
   },
   {
     place: 'Bills, history',
     route: '/bills',
     tab: /Payment history/,
     controls: [],
-    billControls: ['Reopen Water bill', 'Edit Water bill', 'Delete Water bill'],
+    usable: ['Reopen Water bill', 'Edit Water bill', 'Delete Water bill'],
   },
   {
     place: 'Documents',
     route: '/documents',
-    controls: ['Add document', 'Edit PAN (Asha Verma)', 'Delete PAN (Asha Verma)'],
+    controls: [],
+    usable: ['Add document', 'Edit PAN (Asha Verma)', 'Delete PAN (Asha Verma)'],
   },
   {
     place: 'Subscriptions',
@@ -119,21 +121,21 @@ const PLACES = [
     place: 'Reminders, upcoming',
     route: '/reminders',
     controls: ['Mark done', 'Mark renewed', 'Snooze duration for House rent'],
-    billControls: ['Mark paid'],
+    usable: ['Mark paid'],
   },
   {
     place: 'Reminders, overdue',
     route: '/reminders',
     tab: /^Overdue/,
     controls: ['Mark done', 'Snooze duration for Mobile recharge'],
-    billControls: ['Mark paid'],
+    usable: ['Mark paid'],
   },
   { place: 'Reminders, snoozed', route: '/reminders', tab: /^Snoozed/, controls: ['Unsnooze'] },
   {
     place: 'Dashboard',
     route: '/',
     controls: ['Mark done: Buy groceries', 'Snooze duration for Team meeting'],
-    billControls: ['Mark paid: Electricity bill'],
+    usable: ['Mark paid: Electricity bill'],
   },
 ]
 
@@ -148,8 +150,8 @@ const SAFE_NAMES = [
   /^Show (\d+ more|fewer)$/,
 ]
 
-// The controls API mode leaves usable: Quick Add and everything that changes a bill.
-const BILL_CONTROLS = new Set([
+// The controls API mode leaves usable: Quick Add and everything that changes a bill or a document.
+const USABLE = new Set([
   'Quick Add',
   'Add bill',
   'Mark paid',
@@ -160,6 +162,8 @@ const BILL_CONTROLS = new Set([
     `Edit ${title}`,
     `Delete ${title}`,
   ]),
+  'Add document',
+  ...documents.flatMap(({ type, holder }) => [`Edit ${type} (${holder})`, `Delete ${type} (${holder})`]),
 ])
 
 const nameOf = (el) => el.getAttribute('aria-label') ?? el.textContent.trim()
@@ -174,7 +178,7 @@ const writeControls = () =>
   )
 
 const enabledOtherControls = () =>
-  writeControls().filter((el) => !el.disabled && !BILL_CONTROLS.has(nameOf(el))).map(nameOf)
+  writeControls().filter((el) => !el.disabled && !USABLE.has(nameOf(el))).map(nameOf)
 
 const controlsNamed = (name) =>
   [...document.querySelectorAll('button, select')].filter((el) => nameOf(el) === name)
@@ -225,10 +229,10 @@ describe('API mode', () => {
     onlyReads(fetch)
   })
 
-  it.each(PLACES.filter((p) => p.billControls))('$place: the bill controls and Quick Add are usable', async ({ route, tab, billControls }) => {
+  it.each(PLACES.filter((p) => p.usable))('$place: the bill or document controls and Quick Add are usable', async ({ route, tab, usable }) => {
     const { user } = await renderApiApp(route)
     await openTab(user, tab)
-    for (const name of [...billControls, 'Quick Add']) {
+    for (const name of [...usable, 'Quick Add']) {
       const found = controlsNamed(name)
       expect(found.length, name).toBeGreaterThan(0)
       for (const control of found) {
@@ -246,7 +250,6 @@ describe('API mode', () => {
   })
 
   it.each([
-    ['/documents', undefined, 'Add document'],
     ['/subscriptions', undefined, 'Add subscription'],
     ['/tasks', undefined, 'Add task'],
     ['/tasks', /Appointments/, 'Add appointment'],
@@ -258,9 +261,12 @@ describe('API mode', () => {
     for (const button of buttons) expect(button).toBeDisabled()
   })
 
-  it('offers both Add buttons of an empty bills page', async () => {
-    await renderApiApp('/bills', { answers: emptyAnswers() })
-    const buttons = controlsNamed('Add bill')
+  it.each([
+    ['/bills', 'Add bill'],
+    ['/documents', 'Add document'],
+  ])('offers both Add buttons of an empty %s page', async (route, name) => {
+    await renderApiApp(route, { answers: emptyAnswers() })
+    const buttons = controlsNamed(name)
     expect(buttons).toHaveLength(2)
     for (const button of buttons) expect(button).toBeEnabled()
   })
@@ -291,7 +297,7 @@ describe('API mode', () => {
     </MemoryRouter>
   )
 
-  it('offers only a bill in Quick Add', async () => {
+  it('offers only a bill or a document in Quick Add', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
     render(
       <>
@@ -302,7 +308,8 @@ describe('API mode', () => {
     )
     await screen.findByText('loaded')
     expect(screen.getByRole('button', { name: 'Bill' })).toBeEnabled()
-    for (const name of ['Task', 'Appointment', 'Subscription', 'Document']) {
+    expect(screen.getByRole('button', { name: 'Document' })).toBeEnabled()
+    for (const name of ['Task', 'Appointment', 'Subscription']) {
       expect(screen.getByRole('button', { name })).toBeDisabled()
       expect(screen.getByRole('button', { name })).toHaveAttribute('title', READ_ONLY_HINT)
     }
@@ -337,9 +344,9 @@ describe('LocalStorage mode', () => {
     return user
   }
 
-  it.each(PLACES)('$place: every control is as before', async ({ route, tab, controls, billControls = [] }) => {
+  it.each(PLACES)('$place: every control is as before', async ({ route, tab, controls, usable = [] }) => {
     await open(route, tab)
-    for (const name of [...controls, ...billControls, 'Quick Add']) {
+    for (const name of [...controls, ...usable, 'Quick Add']) {
       const found = controlsNamed(name)
       expect(found.length, name).toBeGreaterThan(0)
       for (const control of found) expect(control, name).toBeEnabled()

@@ -66,7 +66,7 @@ function makeServer() {
 
 let seen // what the probe last saw: { writes, bills, other }
 function Probe() {
-  seen = { writes: useAccountWrites(), bills: useReadOnly('bills'), other: useReadOnly('documents') }
+  seen = { writes: useAccountWrites(), bills: useReadOnly('bills'), other: useReadOnly('tasks') }
   return null
 }
 
@@ -133,9 +133,9 @@ afterEach(() => {
 })
 
 describe('as shipped', () => {
-  it('can change bills and nothing else', async () => {
+  it('can change bills and documents, and nothing else', async () => {
     const actual = await vi.importActual('../data/writableModules')
-    expect(actual.WRITABLE_MODULES).toEqual(['bills'])
+    expect(actual.WRITABLE_MODULES).toEqual(['bills', 'documents'])
   })
 })
 
@@ -177,7 +177,7 @@ describe('with a module switched on', () => {
 
   it('refuses a module that is not switched on', async () => {
     const { server } = await start()
-    await expect(save({ ...PAY, module: 'documents' })).resolves.toMatchObject({ status: 'failed' })
+    await expect(save({ ...PAY, module: 'tasks' })).resolves.toMatchObject({ status: 'failed' })
     expect(server.fetch).not.toHaveBeenCalled()
   })
 
