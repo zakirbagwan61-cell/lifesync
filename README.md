@@ -6,8 +6,8 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 
 ## Status
 
-- **Frontend:** a working React app. All data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend; it does not move your data there yet.
-- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend uses it only for accounts, and only in API mode.
+- **Frontend:** a working React app. By default all data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend and shows the account's data **read-only**.
+- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend uses it only in API mode, to manage sign-in and to read the account's data.
 
 > **Your data and privacy:** everything you enter, **including document numbers such as Aadhaar or PAN**, is stored **unencrypted** in the browser you use. Anyone with access to that browser profile can read it. Clearing the site's data deletes it.
 
@@ -102,7 +102,7 @@ It listens on http://127.0.0.1:5000 and needs no database or settings file. `npm
 
 ### API mode (sign-in)
 
-API mode puts registration and sign-in in front of the app, using the backend's accounts. Start the backend as above, then in a second terminal (PowerShell):
+API mode puts registration and sign-in in front of the app, using the backend's accounts, and then shows the account's data. Start the backend as above, then in a second terminal (PowerShell):
 
 ```powershell
 cd frontend
@@ -112,8 +112,11 @@ npm run dev
 
 In bash, use `VITE_DATA_SOURCE=api npm run dev`. To return to the default LocalStorage mode in PowerShell, run `Remove-Item Env:VITE_DATA_SOURCE` and restart the server.
 
-- **Your data does not move to the account.** After signing in, every page still reads and writes this browser's LocalStorage, so anyone who signs in on this browser sees the same data.
-- Accounts are lost whenever the backend restarts. Do not use a real password.
+- **Read-only.** Pages show the signed-in account's data, and every control that would change it is disabled. A new account is empty, and the app cannot fill it yet.
+- **Your browser data does not move to the account.** Data saved in LocalStorage is not shown, uploaded or changed while you are signed in. Only the light or dark theme is still read from and saved there.
+- **Refreshing:** when you return to the tab, the data is loaded again if the last load or refresh finished at least 60 seconds earlier. If that fails, the earlier data stays on screen without a message. Reloading the page always loads it again.
+- **Reset saved data**, offered on the error screen, is separate from your account: after confirmation it deletes the LifeSync data saved in this browser. Nothing in the account changes.
+- Accounts and their data are lost whenever the backend restarts. Do not use a real password or real data.
 - The login token is kept in `sessionStorage`: it survives a reload, ends with the tab and expires after one day.
 - **Sign out** ends the account's sessions on all devices.
 - The development and preview servers forward `/api` to http://127.0.0.1:5000 (set `API_PROXY_TARGET` for another address). There is no production setup for API mode yet.
@@ -149,5 +152,6 @@ lifesync/
 - [x] Quality tooling: tests, ESLint, dependency upgrades and CI
 - [x] Backend API with authentication, using temporary storage
 - [ ] A cloud database for the backend
-- [ ] Connect the frontend to the backend
+- [x] Show the account's data from the backend in the frontend (read-only)
+- [ ] Change data through the backend
 - [ ] Secure document uploads, scheduled notifications, cloud sync

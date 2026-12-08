@@ -2,7 +2,7 @@
 
 The HTTP API of the LifeSync backend. For the plan, the architecture and how to run it, see [BACKEND.md](BACKEND.md).
 
-> **Storage is temporary.** All data is lost when the server restarts. Do not use it for real data. The frontend is not connected to this API yet.
+> **Storage is temporary.** All data is lost when the server restarts. Do not use it for real data. The frontend uses this API only in its optional [API mode](../frontend/FRONTEND.md#api-mode-and-accounts): for accounts, and to read the account's data. It does not change records through it yet.
 
 ## Basics
 

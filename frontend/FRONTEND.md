@@ -1,7 +1,7 @@
 # LifeSync Frontend: Developer Guide
 
 **Stack:** React 18 + Vite 8, JavaScript, plain CSS, React Router 7, Lucide React, Hooks + Context API.
-**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md); the modules are not connected to it yet.
+**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data read-only.
 
 For a feature overview, see the [project README](../README.md).
 
@@ -54,10 +54,10 @@ frontend/
 └── src/
     ├── main.jsx            entry point: providers and global styles
     ├── App.jsx             route table
-    ├── context/            AppContext, ConfirmContext, ToastContext
+    ├── context/            AppContext, AccountData (API mode), ConfirmContext, ToastContext
     ├── api/                client for the backend
     ├── auth/               API mode: session, auth context, route guard, form rules
-    ├── data/               data-source switch (local or api)
+    ├── data/               data-source switch (local or api), account data loader
     ├── pages/              Dashboard, Bills, Documents, Subscriptions, Tasks,
     │                       Reminders, CalendarPage, Activity, Search, NotFound,
     │                       Login, Register
@@ -65,11 +65,11 @@ frontend/
     │   ├── layout/         AppLayout, Sidebar, Topbar, QuickAdd
     │   ├── common/         Modal, ItemForm, Tabs, PageHeader, EmptyState, StatCard,
     │   │                   StatusBadge, ErrorBoundary, SaveWarning
-    │   ├── auth/           sign-in layout and form, session screens, local data notice
+    │   ├── auth/           sign-in layout and form, session screens, read-only notice
     │   ├── dashboard/      NeedsAttention
     │   ├── insights/       SmartInsights (spending, productivity, recommendations)
     │   └── charts/         SVG area, bar and donut charts, chart data functions
-    ├── hooks/              storage, theme, dates, focus, accessibility and UI hooks
+    ├── hooks/              storage, theme, dates, focus, accessibility, read-only and UI hooks
     ├── utils/              logic without UI: dates, reminders, search, insights,
     │                       validation, form fields, storage checks and more
     ├── styles/             index, components, charts, insights, feedback, auth (CSS)
@@ -95,7 +95,7 @@ StrictMode
                         └── App        route table
 ```
 
-How data flows:
+How data flows in local mode (for API mode, see [API mode and accounts](#api-mode-and-accounts)):
 
 1. Pages read data and call actions through `useApp()`.
 2. `AppContext` updates its state and records most changes in the activity log.
@@ -155,7 +155,9 @@ Each hook throws an error when used outside its provider, except `useAuth()`, wh
 | Reminders | `snoozes` | `snoozeReminder`, `unsnoozeReminder` |
 | Reset | | `resetAllData` |
 
-Behaviour worth knowing:
+In API mode `useApp()` has the same names, but `AccountData` supplies them: the data comes from the account, `userName` is always `Friend` and the actions do nothing.
+
+Behaviour worth knowing (local mode):
 
 - Paying a recurring bill creates next month's bill. Reopening it removes that copy only if it is unchanged.
 - The activity log keeps the newest 200 entries.
@@ -165,6 +167,8 @@ Behaviour worth knowing:
 ---
 
 ## LocalStorage
+
+This is the data of local mode. In API mode only `lifesync-theme` is read or written, apart from the error screen's reset described below.
 
 The bills, documents, subscriptions, tasks, appointments and activity keys each hold a **list** of records with the fields shown.
 
@@ -212,6 +216,9 @@ When changing a saved data shape, keep existing users' data readable. There is n
 | `auth/AuthContext.jsx` | Restore, register, sign in, sign out and rechecks |
 | `auth/AuthRoot.jsx` | Decides between loading, sign-in pages and the app |
 | `auth/validation.js` | Form rules matching the backend, and error wording |
+| `data/loadAccountData.js` | Reads the account's seven lists, checks them and copies the fields the pages use |
+| `context/AccountData.jsx` | Loads, keeps in memory and refreshes that data for `useApp()` |
+| `hooks/useReadOnly.js` | Disables the controls that would change data |
 
 **Routes in API mode:** while signed out, every address leads to `/login` (or `/register`), and the requested page opens after sign-in. While signed in, those two addresses lead to the Dashboard. After a deliberate sign-out the last page is not remembered.
 
@@ -221,9 +228,16 @@ When changing a saved data shape, keep existing users' data readable. There is n
 - The token is checked again when the tab becomes visible and when it should have expired. Only a refusal from the server signs you out; a failed recheck changes nothing.
 - Sign-out asks for confirmation and ends all sessions of the account. If the server does not confirm it, the tab is signed out anyway and a warning says the session may still be active.
 
-**What differs inside the app:** a notice that data is still stored only in this browser, the account name and Sign out in the sidebar, and no Reset demo data button. The Dashboard greeting still uses `lifesync_user`. Everything else, including saving to LocalStorage, works as in local mode. The error screen's reset is also unchanged.
+**Account data:**
 
-**Limits:** signing in does not protect or separate LocalStorage data. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
+- Once signed in, `GET` requests load bills, documents, subscriptions, tasks, appointments, activity and snoozes. Nothing is shown until all seven have arrived. If one fails or cannot be read, an error screen offers Retry, which never waits, and Sign out.
+- The data is kept in memory only. Dashboard figures, reminders, calendar and search are calculated in the browser, as in local mode.
+- **Refresh:** when the tab becomes visible, all seven lists are loaded again if the last load or refresh finished at least 60 seconds earlier. This also applies after a failed refresh. Only one refresh runs at a time. Success replaces the data without a loading screen; failure keeps the earlier data without a message. A refused token signs you out. A tab that stays visible is not refreshed.
+- Signing out or changing account cancels requests and discards the data.
+
+**What differs inside the app:** a read-only notice, disabled controls for every change, the greeting name `Friend`, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
+
+**Limits:** nothing can be added or changed yet, and some empty lists still suggest adding an item. Dates are compared with this computer's date, which can differ from the account's time zone. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
 
 ---
 
@@ -259,7 +273,7 @@ When changing a saved data shape, keep existing users' data readable. There is n
 
 ## Testing
 
-Vitest 4 with Testing Library. The suite has **30 test files and 655 tests**.
+Vitest 4 with Testing Library. The suite has **34 test files and 813 tests**.
 
 ```bash
 npm test
@@ -283,6 +297,7 @@ The last command runs a single file.
 | `fixtures.js` | Fixed sample data; its "today" is 24 November 2026 |
 | `render.jsx` | `renderApp(route)` renders the whole app with fixed data in a `MemoryRouter`; `freezeToday()` fixes the date |
 | `timezone.js` | Run code in different time zones and set a fake "now" |
+| `apiFixtures.js` | Stand-in backend answers for the tests of API mode |
 
 Tests use their own storage and never touch the data in your browser.
 
@@ -399,8 +414,8 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 ### Phase 10: Backend integration (in progress)
 - [x] `src/api/` client (fetch wrapper with auth token), development proxy and data-source switch
 - [x] Login and Register pages, protected routes, auth context
-- [ ] Replace localStorage calls in `AppContext` with API calls, one module at a time
-- [ ] Loading and error handling for network calls
+- [x] API mode reads the account's data, read-only, with loading, error and refresh handling
+- [ ] Add, change and delete through the API, one module at a time
 - [ ] Optional: one-time import of existing localStorage data to the server
 
 ---
@@ -419,4 +434,4 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 | 8 | Calendar, Search, Quick Add | Done |
 | 9 | Polish | Done |
 | After 9 | Redesign, insights, safety, quality tooling | Done |
-| 10 | Backend integration | In progress: accounts only |
+| 10 | Backend integration | In progress: accounts and read-only data |

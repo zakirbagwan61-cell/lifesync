@@ -6,7 +6,7 @@
 
 > **Temporary storage is not persistence.** Until Phase 13 is complete, **all backend data is lost when the server restarts**, and the backend must not be used for real data.
 
-**Rule:** one phase at a time, each ending with passing tests. The frontend keeps using LocalStorage; connecting it to this API is separate frontend work. Backend phase numbers no longer pair with frontend phase numbers.
+**Rule:** one phase at a time, each ending with passing tests. The frontend uses LocalStorage by default. Its optional [API mode](../frontend/FRONTEND.md#api-mode-and-accounts) signs in through this API and reads the account's data; changing data through the API is separate frontend work. Backend phase numbers no longer pair with frontend phase numbers.
 
 The routes, inputs, answers, error codes and limits are described in the [API guide](API.md).
 
@@ -202,9 +202,6 @@ backend/
 - Search text, which may be a document number, is part of the address. Keep query strings out of proxy and hosting logs.
 - Logs go to the console. Keeping, protecting and deleting them is a deployment task, and they are not a tamper-proof audit trail.
 - Requests that Node refuses before they reach the app, such as malformed ones, are not logged.
-
-**Documentation**
-- The frontend guide (`frontend/FRONTEND.md`) still says the backend has not been implemented; to be corrected with the frontend work.
 
 **Behaviour**
 - Imported recurring bills are not linked: reopening a paid one leaves next month's bill, and paying it again adds a second copy.

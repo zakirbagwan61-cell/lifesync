@@ -248,6 +248,202 @@ describe('cancelling and switching accounts', () => {
   })
 })
 
+describe('refreshing when the tab is looked at again', () => {
+  const later = (ms) => vi.setSystemTime(Date.now() + ms) // only the date is faked (freezeToday)
+  const loads = (fetch) => sent(fetch, '/api/bills').length
+  const renamed = (title) => ({ bills: apiAnswers()['/api/bills'].bills.map((b) => (b.id === 'b-rent' ? { ...b, title } : b)) })
+
+  // The bills page, loaded, with `reply.bills` free to change what the next request gets.
+  async function loaded(options = {}) {
+    const reply = { bills: () => ok(apiAnswers()['/api/bills']) }
+    const fetch = backend({ replies: { '/api/bills': (init) => reply.bills(init), ...options.replies } })
+    const app = start('/bills', { fetch, strict: options.strict })
+    await screen.findByText('House rent')
+    return { ...app, reply, before: loads(fetch) }
+  }
+
+  it('waits until the data is 60 seconds old', async () => {
+    const { fetch, reply, before } = await loaded()
+    reply.bills = () => ok(renamed('New rent'))
+
+    later(59_999)
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before)
+
+    later(1)
+    await lookAtTabAgain()
+    expect(await screen.findByText('New rent')).toBeInTheDocument()
+    expect(screen.queryByText('House rent')).not.toBeInTheDocument()
+    for (const url of LISTS) expect(sent(fetch, url), url).toHaveLength(2)
+  })
+
+  it('does nothing while the tab is hidden', async () => {
+    const { fetch, before } = await loaded()
+    later(60_000)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before)
+  })
+
+  it.each([
+    ['no connection', offline],
+    ['a server error', () => refused(500, 'INTERNAL_ERROR')],
+    ['too many requests', () => refused(429, 'TOO_MANY_REQUESTS', { 'Retry-After': '5' })],
+    ['unreadable data', () => ok({ bills: [{ id: 'x' }] })],
+  ])('keeps the data after %s, and waits 60 seconds to try again', async (_name, failure) => {
+    const { fetch, reply, before } = await loaded()
+    reply.bills = failure
+    later(60_000)
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before + 1)
+    expect(screen.getByText('House rent')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    reply.bills = () => ok(renamed('New rent'))
+    later(59_999)
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before + 1)
+
+    later(1)
+    await lookAtTabAgain()
+    expect(await screen.findByText('New rent')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['succeeds', () => ok(renamed('New rent'))],
+    ['fails', () => refused(500, 'INTERNAL_ERROR')],
+  ])('runs one at a time, and counts the 60 seconds from when it %s', async (_name, answer) => {
+    const { fetch, reply, before } = await loaded()
+    let finish
+    reply.bills = () => new Promise((resolve) => (finish = () => resolve(answer())))
+    later(60_000)
+    await lookAtTabAgain()
+
+    later(120_000) // still running, long after it started
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before + 1)
+
+    await act(async () => finish())
+    reply.bills = () => ok(apiAnswers()['/api/bills'])
+    later(59_999)
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before + 1)
+
+    later(1)
+    await lookAtTabAgain()
+    expect(loads(fetch)).toBe(before + 2)
+  })
+
+  it('keeps the page, tab and filter in use', async () => {
+    const { user, reply } = await loaded()
+    await user.click(screen.getByRole('tab', { name: 'Payment history' }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter by category' }), 'Other')
+    reply.bills = () =>
+      ok({ bills: apiAnswers()['/api/bills'].bills.map((b) => (b.id === 'b-water' ? { ...b, title: 'New water' } : b)) })
+
+    later(60_000)
+    await lookAtTabAgain()
+    expect(await screen.findByText('New water')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Payment history' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('combobox', { name: 'Filter by category' })).toHaveValue('Other')
+  })
+
+  it('works when React starts effects twice', async () => {
+    const { fetch, reply, before } = await loaded({ strict: true })
+    reply.bills = () => ok(renamed('New rent'))
+    later(60_000)
+    await lookAtTabAgain()
+    expect(await screen.findByText('New rent')).toBeInTheDocument()
+    expect(loads(fetch)).toBe(before + 1)
+  })
+
+  it('returns to sign-in when the token is refused', async () => {
+    const { reply } = await loaded()
+    reply.bills = () => refused(401, 'UNAUTHORIZED')
+    later(60_000)
+    await lookAtTabAgain()
+    expect(await heading('Sign in')).toBeInTheDocument()
+    expect(screen.getByText(/your session has ended/i)).toBeInTheDocument()
+  })
+
+  it('is cancelled by signing out, and never reaches the next account', async () => {
+    let account = ASHA
+    const { user, fetch, reply } = await loaded({
+      replies: {
+        '/api/auth/me': () => ok({ user: account }),
+        '/api/auth/login': () => ok({ ...SESSION, token: 'second-token', user: RAVI }),
+      },
+    })
+    let finishLate
+    reply.bills = () => new Promise((resolve) => (finishLate = () => resolve(ok(renamed('Late rent')))))
+    later(60_000)
+    await lookAtTabAgain()
+    const { signal } = sent(fetch, '/api/bills').at(-1)[1]
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out everywhere' }))
+    await heading('Sign in')
+    expect(signal.aborted).toBe(true)
+
+    account = RAVI
+    reply.bills = () => ok({ bills: [] })
+    await user.type(screen.getByLabelText('Email'), RAVI.email)
+    await user.type(screen.getByLabelText('Password'), 'a test passphrase')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await user.click(await screen.findByRole('link', { name: 'Bills & Payments' }))
+    await act(async () => finishLate())
+    expect(screen.getByText('Add a bill to start tracking it.')).toBeInTheDocument()
+    expect(screen.queryByText('Late rent')).not.toBeInTheDocument()
+  })
+
+  it('only reads, and leaves LocalStorage alone', async () => {
+    const { fetch } = await loaded()
+    const before = everythingSaved()
+    const spies = ['getItem', 'setItem', 'removeItem', 'clear'].map((name) => vi.spyOn(Storage.prototype, name))
+    later(60_000)
+    await lookAtTabAgain()
+    await waitFor(() => expect(sent(fetch, '/api/reminders/snoozes')).toHaveLength(2))
+    for (const spy of spies) expect(spy.mock.contexts.filter((context) => context === localStorage)).toHaveLength(0)
+    spies.forEach((spy) => spy.mockRestore())
+    expect(everythingSaved()).toEqual(before)
+    for (const [url, init] of fetch.mock.calls) expect(init.method, url).toBe('GET')
+  })
+
+  it('does not delay Retry after a failed first load', async () => {
+    let tries = 0
+    const bills = () => (++tries === 1 ? offline() : ok(apiAnswers()['/api/bills']))
+    const { user, fetch } = start('/bills', { fetch: backend({ replies: { '/api/bills': bills } }) })
+    await heading("Couldn't load your data")
+
+    later(60_000)
+    await lookAtTabAgain() // no automatic retry from this screen
+    expect(loads(fetch)).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'Retry' })) // no time passes
+    expect(await heading('Bills & Payments')).toBeInTheDocument()
+    expect(loads(fetch)).toBe(2)
+  })
+
+  it('does not happen in LocalStorage mode', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    render(
+      <MemoryRouter initialEntries={['/bills']}>
+        <AppProvider>
+          <ConfirmProvider>
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </ConfirmProvider>
+        </AppProvider>
+      </MemoryRouter>
+    )
+    await heading('Bills & Payments')
+    later(60_000)
+    await lookAtTabAgain()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
 describe('the shared data and actions', () => {
   it('are the same in both modes, and the actions do nothing for an account', async () => {
     const local = renderHook(() => useApp(), { wrapper: AppProvider })
