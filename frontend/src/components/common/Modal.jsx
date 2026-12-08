@@ -7,6 +7,7 @@ const FOCUSABLE =
 
 // Lets a form inside a Modal say "I have unsaved changes", so the Modal can ask
 // before closing. Forms call useModalDirty(true/false); outside a Modal it does nothing.
+// A form that is waiting for the server calls useModalBusy(true): the Modal then stays open.
 const ModalContext = createContext(null)
 
 export function useModalDirty(dirty) {
@@ -16,6 +17,15 @@ export function useModalDirty(dirty) {
     setDirty(dirty)
     return () => setDirty(false)
   }, [dirty, setDirty])
+}
+
+export function useModalBusy(busy) {
+  const setBusy = useContext(ModalContext)?.setBusy
+  useEffect(() => {
+    if (!setBusy) return undefined
+    setBusy(busy)
+    return () => setBusy(false)
+  }, [busy, setBusy])
 }
 
 // A popup dialog. The parent decides when it is open (`isOpen`) and what to do on close.
@@ -31,17 +41,19 @@ export default function Modal({ isOpen, title, onClose, children }) {
   const keepEditingRef = useRef(null)
   const [dirty, setDirty] = useState(false)
   const [askDiscard, setAskDiscard] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   // Handlers registered once read the latest values from these refs.
   const latest = useRef({})
-  latest.current = { dirty, askDiscard, onClose }
+  latest.current = { dirty, askDiscard, busy, onClose }
   const focusBeforePrompt = useRef(null)
 
-  const contextValue = useMemo(() => ({ setDirty }), [])
+  const contextValue = useMemo(() => ({ setDirty, setBusy }), [])
 
   // Close request from Escape, the X button or the backdrop.
   const requestClose = () => {
     const state = latest.current
+    if (state.busy) return // a save is on its way
     if (state.askDiscard) {
       setAskDiscard(false) // Escape on the prompt means "keep editing"
       return
@@ -87,6 +99,7 @@ export default function Modal({ isOpen, title, onClose, children }) {
   useEffect(() => {
     if (!isOpen) {
       setDirty(false)
+      setBusy(false)
       setAskDiscard(false)
     }
   }, [isOpen])
@@ -145,7 +158,7 @@ export default function Modal({ isOpen, title, onClose, children }) {
       >
         <div className="modal-header">
           <h2>{title}</h2>
-          <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close" aria-disabled={busy || undefined}>
             <X size={20} />
           </button>
         </div>

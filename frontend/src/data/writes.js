@@ -1,0 +1,57 @@
+// Small rules for saving changes in API mode. Nothing here sends a request or touches browser storage.
+//
+// A save ends in an "outcome":
+//   { status: 'saved', answer, stale }    `stale`: saved, but the lists could not be loaded again
+//   { status: 'failed', message, fields } `fields` ({ name: message }) only for field errors
+//   { status: 'ignored' }                 nothing to tell: a repeated click, or the session ended
+
+export const IGNORED = Object.freeze({ status: 'ignored' })
+
+export const failed = (message, fields) => ({ status: 'failed', message, fields })
+
+// The values that differ from the record the form was opened with. Only these are sent, so a field
+// the user did not touch cannot overwrite a newer value saved elsewhere.
+export function changedFields(before, values) {
+  return Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== before[name]))
+}
+
+const UNCONFIRMED =
+  'The server did not confirm this change, so it may or may not have been saved. Check before trying again.'
+
+// What a failed request means. The messages are the app's own: the server's are not quoted, except for
+// field errors, which the form shows beside the field.
+//   outcome: 'refused'  the change was not saved
+//            'unknown'  it may have been saved: no answer, a server fault or an unreadable answer
+//   reload:  whether the data on screen should be loaded again
+export function describeFailure({ status = 0, code, fields, retryAfter } = {}) {
+  if (!status || status >= 500 || code === 'INVALID_RESPONSE') {
+    return { outcome: 'unknown', reload: true, message: UNCONFIRMED }
+  }
+  const refused = (message, extra) => ({ outcome: 'refused', reload: false, message, ...extra })
+  if (code === 'TOO_MANY_REQUESTS') {
+    const wait = retryAfter ? `about ${retryAfter} ${retryAfter === 1 ? 'second' : 'seconds'}` : 'a moment'
+    return refused(`Not saved. Too many requests. Wait ${wait}, then try again.`)
+  }
+  if (code === 'VALIDATION_ERROR') return refused('Not saved. The server did not accept these details.', { fields })
+  if (code === 'RECORD_LIMIT_REACHED') {
+    return refused('Not saved. Your account has reached its record limit.', { reload: true })
+  }
+  if (status === 404) return refused('Not saved. That item no longer exists.', { reload: true })
+  if (status === 409) return refused('Not saved. The item may have been changed elsewhere.', { reload: true })
+  return refused('Not saved. The server did not accept this change.')
+}
+
+// Runs `onSaved` or `onFailed` for what a data action returned. A LocalStorage action returns nothing
+// and has already saved, so `onSaved` runs at once. An API action returns a promise of an outcome,
+// which is passed on (a form waits for it, see components/common/ItemForm.jsx).
+export function whenSaved(result, onSaved, onFailed) {
+  if (typeof result?.then !== 'function') {
+    onSaved?.()
+    return undefined
+  }
+  return result.then((outcome) => {
+    if (outcome.status === 'saved') onSaved?.(outcome)
+    if (outcome.status === 'failed') onFailed?.(outcome)
+    return outcome
+  })
+}

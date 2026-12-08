@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useModalDirty } from './Modal'
+import { useModalBusy, useModalDirty } from './Modal'
 import { MAX_DATE, MIN_DATE, trimValues, validateFields } from '../../utils/validation'
 
 // A generic form built from a list of field definitions, so Bills, Documents,
@@ -14,6 +14,10 @@ import { MAX_DATE, MIN_DATE, trimValues, validateFields } from '../../utils/vali
 //     { name: 'recurring', label: 'Repeats monthly', type: 'checkbox' },
 //   ]
 // Supported types: text, number, date, time, select, textarea, checkbox.
+//
+// onSubmit may return a promise of a save outcome (data/writes.js). The form then shows "Saving…",
+// takes no further input until it settles, and shows why a save failed. Anything else it returns is
+// ignored: the values are already saved.
 
 // Build the starting values: use initialValues (when editing) or sensible blanks.
 function buildInitialValues(fields, initialValues) {
@@ -36,6 +40,10 @@ export default function ItemForm({
   const [values, setValues] = useState(() => buildInitialValues(fields, initialValues))
   const [errors, setErrors] = useState({})
   const formRef = useRef(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const waiting = useRef(false) // set at once, so a second Enter cannot send the form again
+  useModalBusy(saving)
 
   // Tell the surrounding Modal (if any) when something has been typed, so it can
   // ask before throwing the changes away.
@@ -51,13 +59,29 @@ export default function ItemForm({
 
   // Update one field as the user types.
   const handleChange = (field, e) => {
+    if (waiting.current) return
     const newValue = field.type === 'checkbox' ? e.target.checked : e.target.value
     setValues({ ...values, [field.name]: newValue })
     if (errors[field.name]) setErrors({ ...errors, [field.name]: undefined }) // clear its error
   }
 
+  const focusFirst = (found) => {
+    const firstInvalid = fields.find((f) => found[f.name])
+    if (firstInvalid) formRef.current?.elements.namedItem(firstInvalid.name)?.focus()
+  }
+
+  // The save was refused or not confirmed: say so, and mark any field the server named.
+  const showSaveFailure = ({ message, fields: named = {} }) => {
+    const found = Object.fromEntries(fields.filter((f) => named[f.name]).map((f) => [f.name, named[f.name]]))
+    setErrors(found)
+    setSaveError(message)
+    focusFirst(found)
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault() // stop the browser from reloading the page
+    if (waiting.current) return
+    setSaveError('')
     // Remove spaces around typed text first, so "   " counts as empty and saved text is tidy
     const trimmed = trimValues(fields, values)
     setValues(trimmed)
@@ -65,8 +89,7 @@ export default function ItemForm({
     setErrors(foundErrors)
     if (Object.keys(foundErrors).length > 0) {
       // Stay on the form, show the errors and put the cursor in the first field that needs fixing
-      const firstInvalid = fields.find((f) => foundErrors[f.name])
-      formRef.current?.elements.namedItem(firstInvalid.name)?.focus()
+      focusFirst(foundErrors)
       return
     }
 
@@ -75,7 +98,16 @@ export default function ItemForm({
     fields.forEach((f) => {
       if (f.type === 'number' && cleaned[f.name] !== '') cleaned[f.name] = Number(cleaned[f.name])
     })
-    onSubmit(cleaned)
+    const result = onSubmit(cleaned)
+    if (typeof result?.then !== 'function') return
+
+    waiting.current = true
+    setSaving(true)
+    result.then((outcome) => {
+      waiting.current = false
+      setSaving(false)
+      if (outcome?.status === 'failed') showSaveFailure(outcome)
+    })
   }
 
   const renderInput = (f) => {
@@ -144,12 +176,22 @@ export default function ItemForm({
         </div>
       ))}
 
+      {saveError && (
+        <div className="form-error" role="alert">{saveError}</div>
+      )}
+
+      {/* aria-disabled rather than disabled while saving, so the keyboard focus stays in the dialog */}
       <div className="form-actions">
-        <button type="button" className="btn-secondary" onClick={onCancel}>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => { if (!waiting.current) onCancel() }}
+          aria-disabled={saving || undefined}
+        >
           Cancel
         </button>
-        <button type="submit" className="btn-primary">
-          {submitLabel}
+        <button type="submit" className="btn-primary" aria-disabled={saving || undefined}>
+          {saving ? 'Saving…' : submitLabel}
         </button>
       </div>
     </form>

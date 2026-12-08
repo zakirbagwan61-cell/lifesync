@@ -1728,3 +1728,9 @@ button.badge:disabled:hover {
 .filter-select:disabled:hover {
   border-color: var(--border);
 }
+
+/* Buttons that are waiting for the server (they stay focusable) */
+button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}

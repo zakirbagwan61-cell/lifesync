@@ -1,22 +1,29 @@
-// API mode: loads the signed-in account's data and keeps it in memory. Nothing is shown until all of
-// it has arrived. It is read-only, and nothing here reads or writes browser storage.
+// API mode: loads the signed-in account's data, keeps it in memory and saves changes to the backend.
+// Nothing is shown until all of it has arrived, and nothing here reads or writes browser storage.
 //
 //   <AccountData>{(value) => ...}</AccountData>   `value` is what useApp() returns in this mode
 //
-// Data is loaded when this first appears and on Retry. After that it is refreshed when the tab
-// becomes visible, if the last load or refresh finished at least REFRESH_AFTER_MS ago. A refresh that
-// fails leaves the data on screen as it was.
-import { useEffect, useRef, useState } from 'react'
+// Data is loaded when this first appears, on Retry and after a change. It is also refreshed when the
+// tab becomes visible, if the last load finished at least REFRESH_AFTER_MS ago. A refresh that fails
+// leaves the data on screen as it was.
+//
+// Saving (see context/AccountWrites.js). Only modules in data/writableModules.js can be changed.
+// If the lists cannot be loaded after a change, the data is marked stale and further changes are
+// refused until a load succeeds.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { DataUnavailable, LoadingData } from '../components/auth/SessionStatus'
 import { loadAccountData } from '../data/loadAccountData'
+import { WRITABLE_MODULES } from '../data/writableModules'
+import { IGNORED, changedFields, describeFailure, failed } from '../data/writes'
+import { AccountWritesContext } from './AccountWrites'
 
 const REFRESH_AFTER_MS = 60_000
 
 const ignore = () => {}
 
-// The same actions as the LocalStorage data layer, none of which does anything. The controls that
-// would call them are disabled (hooks/useReadOnly.js).
+// The same actions as the LocalStorage data layer. None of them does anything yet: each integration
+// step replaces its own, and until then the controls that would call them are disabled.
 const ACTIONS = Object.freeze(
   Object.fromEntries(
     [
@@ -36,52 +43,154 @@ export default function AccountData({ children }) {
   const { api } = useAuth()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ status: 'loading' })
-  // When the last load or refresh finished, successful or not. The data on screen is never newer than
-  // this, so one time covers both "the data is old enough" and "the last attempt was long enough ago".
+  // When the last load finished, successful or not. The data on screen is never newer than this, so
+  // one time covers both "the data is old enough" and "the last attempt was long enough ago".
   const finishedAt = useRef(0)
+
+  // ----- Loading -----
+  // The newest load: { controller, running, done }. Starting one cancels the one before, so an older
+  // answer can never replace a newer one.
+  const loading = useRef(null)
+
+  // `stale` is also kept in a ref: a change asked for right after a failed load must already be refused.
+  const staleRef = useRef(null)
+  const [stale, setStaleState] = useState(null)
+  const setStale = useCallback((next) => {
+    staleRef.current = next
+    setStaleState(next)
+  }, [])
+
+  // Resolves with null once the new data is on screen, otherwise with the error. A load that was
+  // replaced by a newer one resolves with the newer one's result.
+  const reload = useCallback(() => {
+    loading.current?.controller.abort()
+    const load = { controller: new AbortController(), running: true }
+    loading.current = load
+    const { signal } = load.controller
+
+    const finish = (data, error) => {
+      if (loading.current !== load) return loading.current.done
+      load.running = false
+      if (signal.aborted) return error // this component is going away
+      finishedAt.current = Date.now()
+      if (error) {
+        if (staleRef.current) setStale({ ...staleRef.current, error })
+        return error
+      }
+      setState({ status: 'ready', data })
+      setStale(null)
+      return null
+    }
+
+    load.done = loadAccountData(api, { signal }).then(
+      (data) => finish(data),
+      (error) => finish(undefined, error)
+    )
+    return load.done
+  }, [api, setStale])
 
   // Depends on nothing else about the account: a session recheck must not load the data again.
   useEffect(() => {
-    const controller = new AbortController()
-    const settle = (next) => {
-      if (controller.signal.aborted) return
-      finishedAt.current = Date.now()
-      setState(next)
+    let current = true
+    reload().then((error) => {
+      if (current && error) setState({ status: 'failed', error })
+    })
+    return () => {
+      current = false
+      loading.current.controller.abort()
     }
-    loadAccountData(api, { signal: controller.signal }).then(
-      (data) => settle({ status: 'ready', data }),
-      (error) => settle({ status: 'failed', error })
-    )
-    return () => controller.abort()
-  }, [api, attempt])
+  }, [reload, attempt])
 
+  // ----- Saving -----
+  // The changes on their way: key -> AbortController.
+  const pending = useRef(new Map())
+  const [savingKeys, setSavingKeys] = useState(() => new Set())
+  const mounted = useRef(false)
+
+  // Signing out, or switching accounts, removes this component: changes on their way are cancelled,
+  // and nothing asked for afterwards is sent (it would go out with the next account's token).
+  useEffect(() => {
+    mounted.current = true
+    const requests = pending.current
+    return () => {
+      mounted.current = false
+      for (const controller of requests.values()) controller.abort()
+      requests.clear()
+      loading.current?.controller.abort()
+    }
+  }, [])
+
+  const write = useCallback(
+    async ({ module, key, method, path, body }) => {
+      if (!mounted.current || pending.current.has(key)) return IGNORED
+      if (!WRITABLE_MODULES.includes(module)) return failed('Not saved. This cannot be changed yet.')
+      if (staleRef.current) return failed('Not saved. Changes are locked until your data reloads.')
+
+      const controller = new AbortController()
+      pending.current.set(key, controller)
+      setSavingKeys(new Set(pending.current.keys()))
+      try {
+        let answer
+        let failure
+        try {
+          answer = await api.request(path, { method, body, signal: controller.signal })
+        } catch (error) {
+          // A refused token has already ended the session (AuthContext).
+          if (error.status === 401 && error.code === 'UNAUTHORIZED') return IGNORED
+          failure = describeFailure(error)
+        }
+        if (!mounted.current) return IGNORED
+
+        // The change is never sent a second time. Only the lists are asked for again.
+        let loadError = null
+        if (!failure || failure.reload) loadError = await reload()
+        if (!mounted.current) return IGNORED
+        // The first reason is kept: a later change must not hide that an earlier one was saved.
+        if (loadError && !staleRef.current) {
+          setStale({ outcome: failure ? failure.outcome : 'saved', error: loadError })
+        }
+
+        if (failure) return failed(failure.message, failure.fields)
+        return { status: 'saved', answer, stale: Boolean(loadError) }
+      } finally {
+        if (pending.current.get(key) === controller) {
+          pending.current.delete(key)
+          if (mounted.current) setSavingKeys(new Set(pending.current.keys()))
+        }
+      }
+    },
+    [api, reload, setStale]
+  )
+
+  const edit = useCallback(
+    ({ module, key, path, before, values }) => {
+      const body = changedFields(before, values)
+      if (Object.keys(body).length === 0) return Promise.resolve({ status: 'saved', unchanged: true, stale: false })
+      return write({ module, key, method: 'PATCH', path, body })
+    },
+    [write]
+  )
+
+  const writes = useMemo(
+    () => ({ write, edit, reload, stale, isSaving: (key) => savingKeys.has(key) }),
+    [write, edit, reload, stale, savingKeys]
+  )
+
+  // ----- Refresh -----
   // Only while data is on screen: after a failed first load there is Retry, which never waits.
   const ready = state.status === 'ready'
   useEffect(() => {
     if (!ready) return undefined
-    const controller = new AbortController()
-    let running = false
-
-    const refresh = async () => {
-      if (document.visibilityState !== 'visible' || running) return
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      // a change on its way loads the data itself
+      if (loading.current.running || pending.current.size > 0) return
       if (Date.now() - finishedAt.current < REFRESH_AFTER_MS) return
-      running = true
-      try {
-        const data = await loadAccountData(api, { signal: controller.signal })
-        if (!controller.signal.aborted) setState({ status: 'ready', data })
-      } catch {
-        // Keep what is on screen. A refused token has already ended the session (AuthContext).
-      }
-      finishedAt.current = Date.now()
-      running = false
+      reload() // a failure keeps what is on screen
     }
-
     document.addEventListener('visibilitychange', refresh)
-    return () => {
-      document.removeEventListener('visibilitychange', refresh)
-      controller.abort()
-    }
-  }, [api, ready])
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [ready, reload])
 
   const retry = () => {
     setState({ status: 'loading' })
@@ -90,6 +199,10 @@ export default function AccountData({ children }) {
 
   if (state.status === 'loading') return <LoadingData />
   if (state.status === 'failed') return <DataUnavailable error={state.error} onRetry={retry} />
-  // The name is fixed: the one saved in this browser may belong to someone else.
-  return children({ userName: 'Friend', ...state.data, ...ACTIONS })
+  return (
+    <AccountWritesContext.Provider value={writes}>
+      {/* The name is fixed: the one saved in this browser may belong to someone else. */}
+      {children({ userName: 'Friend', ...state.data, ...ACTIONS })}
+    </AccountWritesContext.Provider>
+  )
 }

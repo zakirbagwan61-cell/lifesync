@@ -7,6 +7,7 @@ import useRouteAccessibility from '../../hooks/useRouteAccessibility'
 import ErrorBoundary from '../common/ErrorBoundary'
 import SaveWarning from '../common/SaveWarning'
 import ReadOnlyNotice from '../auth/ReadOnlyNotice'
+import StaleDataNotice from '../auth/StaleDataNotice'
 import { useAuth } from '../../auth/AuthContext'
 
 // The shell shown on every page: sidebar + topbar, and the current page inside <Outlet />.
@@ -36,6 +37,7 @@ export default function AppLayout() {
           onQuickAdd={() => setQuickAddOpen(true)}
         />
         <ReadOnlyNotice />
+        <StaleDataNotice />
         <SaveWarning />
         <main className="page" id="main-content" tabIndex={-1}>
           {/* Keyed by route so each page fades in gently when you navigate */}
