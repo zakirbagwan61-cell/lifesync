@@ -6,6 +6,8 @@ import useTheme from '../../hooks/useTheme'
 import useDebouncedValue from '../../hooks/useDebouncedValue'
 import useToday from '../../hooks/useToday'
 import useReadOnly from '../../hooks/useReadOnly'
+import useBillActions from '../../hooks/useBillActions'
+import { NEW_BILL_KEY } from '../../data/billActions'
 import { buildReminders, groupReminders } from '../../utils/reminders'
 import { buildSearchItems, filterSearchItems, rankSearchResults, searchItemPath } from '../../utils/search'
 import { KIND_ICONS, KIND_TONES } from '../../utils/display'
@@ -50,7 +52,9 @@ export default function Topbar({ onMenuClick, onQuickAdd }) {
     }
   }, [location.pathname])
   const { theme, toggleTheme } = useTheme()
-  const { lockProps } = useReadOnly()
+  // Quick Add opens on a bill, so it follows the bills lock. It waits while a new bill is being saved.
+  const { lockProps } = useReadOnly('bills')
+  const { savingProps, isSaving } = useBillActions()
   const { bills, documents, subscriptions, tasks, appointments, snoozes } = useApp()
 
   // The bell shows how many reminders are overdue (read-only: nothing is changed here).
@@ -218,7 +222,13 @@ export default function Topbar({ onMenuClick, onQuickAdd }) {
           {overdue > 0 && <span className="topbar-badge">{overdue > 9 ? '9+' : overdue}</span>}
         </Link>
 
-        <button className="btn-primary" onClick={onQuickAdd} aria-label="Quick Add" {...lockProps}>
+        <button
+          className="btn-primary"
+          onClick={() => { if (!isSaving(NEW_BILL_KEY)) onQuickAdd() }}
+          aria-label="Quick Add"
+          {...lockProps}
+          {...savingProps(NEW_BILL_KEY)}
+        >
           <Plus size={18} />
           <span className="btn-label">Quick Add</span>
         </button>

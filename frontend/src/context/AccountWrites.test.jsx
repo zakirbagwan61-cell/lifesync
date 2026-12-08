@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The shared write layer of API mode. No module can be saved in the app yet, so these tests switch
-// "bills" on for themselves and call the layer directly.
+// The shared write layer of API mode, called directly. The tests choose which modules are switched on.
+// What the Bills screens do with it is in pages/billWrites.test.jsx.
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
@@ -91,6 +91,8 @@ async function start({ strict = false, modules = ['bills'] } = {}) {
   )
   const view = render(strict ? <StrictMode>{app}</StrictMode> : app)
   await screen.findByText('House rent')
+  // The screen can appear before its effects have run, for example the one that listens for the tab.
+  await act(async () => {})
   server.fetch.mockClear()
   return { server, user, view }
 }
@@ -131,10 +133,13 @@ afterEach(() => {
 })
 
 describe('as shipped', () => {
-  it('has no module that can be changed', async () => {
+  it('can change bills and nothing else', async () => {
     const actual = await vi.importActual('../data/writableModules')
-    expect(actual.WRITABLE_MODULES).toEqual([])
+    expect(actual.WRITABLE_MODULES).toEqual(['bills'])
   })
+})
+
+describe('with no module switched on', () => {
 
   it('sends nothing, and keeps the read-only notice and locks', async () => {
     const { server } = await start({ modules: [] })
@@ -204,13 +209,22 @@ describe('with a module switched on', () => {
     expect(server.fetch).not.toHaveBeenCalled()
   })
 
-  it('leaves LocalStorage alone', async () => {
-    await start()
+  // The one approved use of LocalStorage in API mode is saving the theme. The app does that in an
+  // effect just after it appears, which may run before the save or only during it. So the spies are in
+  // place before the app starts, and that one call is expected by name.
+  it('leaves LocalStorage alone, apart from saving the theme', async () => {
     const before = everythingSaved()
-    const spies = ['getItem', 'setItem', 'removeItem', 'clear'].map((name) => vi.spyOn(Storage.prototype, name))
+    const spies = ['getItem', 'setItem', 'removeItem', 'clear', 'key'].map((name) => [name, vi.spyOn(Storage.prototype, name)])
+    const used = () =>
+      spies.flatMap(([name, spy]) =>
+        spy.mock.calls.filter((_call, i) => spy.mock.contexts[i] === localStorage).map((args) => [name, ...args])
+      )
+
+    await start()
     await save()
-    for (const spy of spies) expect(spy.mock.contexts.filter((context) => context === localStorage)).toHaveLength(0)
-    spies.forEach((spy) => spy.mockRestore())
+
+    expect(used()).toEqual([['setItem', 'lifesync-theme', 'light']])
+    spies.forEach(([, spy]) => spy.mockRestore())
     expect(everythingSaved()).toEqual(before)
   })
 })

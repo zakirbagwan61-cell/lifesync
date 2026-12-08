@@ -13,22 +13,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { DataUnavailable, LoadingData } from '../components/auth/SessionStatus'
+import { createBillActions } from '../data/billActions'
 import { loadAccountData } from '../data/loadAccountData'
 import { WRITABLE_MODULES } from '../data/writableModules'
-import { IGNORED, changedFields, describeFailure, failed } from '../data/writes'
+import { IGNORED, changedFields, describeFailure, describeNotSent, failed } from '../data/writes'
 import { AccountWritesContext } from './AccountWrites'
 
 const REFRESH_AFTER_MS = 60_000
 
 const ignore = () => {}
 
-// The same actions as the LocalStorage data layer. None of them does anything yet: each integration
-// step replaces its own, and until then the controls that would call them are disabled.
+// The same actions as the LocalStorage data layer. These do nothing yet: each integration step
+// replaces its own (bills: data/billActions.js), and until then the controls that call them are disabled.
 const ACTIONS = Object.freeze(
   Object.fromEntries(
     [
       'setUserName',
-      'addBill', 'updateBill', 'deleteBill', 'markBillPaid', 'reopenBill',
       'addDocument', 'updateDocument', 'deleteDocument',
       'addSubscription', 'updateSubscription', 'deleteSubscription', 'renewSubscription',
       'addTask', 'updateTask', 'deleteTask', 'toggleTask',
@@ -40,7 +40,7 @@ const ACTIONS = Object.freeze(
 )
 
 export default function AccountData({ children }) {
-  const { api } = useAuth()
+  const { api, isLeaving } = useAuth()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ status: 'loading' })
   // When the last load finished, successful or not. The data on screen is never newer than this, so
@@ -121,15 +121,31 @@ export default function AccountData({ children }) {
   }, [])
 
   const write = useCallback(
-    async ({ module, key, method, path, body }) => {
-      if (!mounted.current || pending.current.has(key)) return IGNORED
+    async ({ module, key, method, path, body, prepare }) => {
+      // Nothing is saved once sign-out has begun, although this stays on screen until it is done.
+      if (!mounted.current || isLeaving() || pending.current.has(key)) return IGNORED
       if (!WRITABLE_MODULES.includes(module)) return failed('Not saved. This cannot be changed yet.')
-      if (staleRef.current) return failed('Not saved. Changes are locked until your data reloads.')
+      const locked = () => failed('Not saved. Changes are locked until your data reloads.')
+      if (staleRef.current) return locked()
 
       const controller = new AbortController()
       pending.current.set(key, controller)
       setSavingKeys(new Set(pending.current.keys()))
       try {
+        // A step that must succeed before the change is sent. The change counts as on its way during it.
+        if (prepare) {
+          try {
+            await prepare(controller.signal)
+          } catch (error) {
+            if (!mounted.current || (error.status === 401 && error.code === 'UNAUTHORIZED')) return IGNORED
+            return failed(describeNotSent(error))
+          }
+          // Signing out, or locked by another change, while waiting: nothing more is sent. There must
+          // be no `await` between this check and the request below.
+          if (!mounted.current || isLeaving()) return IGNORED
+          if (staleRef.current) return locked()
+        }
+
         let answer
         let failure
         try {
@@ -159,7 +175,7 @@ export default function AccountData({ children }) {
         }
       }
     },
-    [api, reload, setStale]
+    [api, isLeaving, reload, setStale]
   )
 
   const edit = useCallback(
@@ -175,6 +191,8 @@ export default function AccountData({ children }) {
     () => ({ write, edit, reload, stale, isSaving: (key) => savingKeys.has(key) }),
     [write, edit, reload, stale, savingKeys]
   )
+
+  const billActions = useMemo(() => createBillActions({ api, write, edit }), [api, write, edit])
 
   // ----- Refresh -----
   // Only while data is on screen: after a failed first load there is Retry, which never waits.
@@ -202,7 +220,7 @@ export default function AccountData({ children }) {
   return (
     <AccountWritesContext.Provider value={writes}>
       {/* The name is fixed: the one saved in this browser may belong to someone else. */}
-      {children({ userName: 'Friend', ...state.data, ...ACTIONS })}
+      {children({ userName: 'Friend', ...state.data, ...ACTIONS, ...billActions })}
     </AccountWritesContext.Provider>
   )
 }

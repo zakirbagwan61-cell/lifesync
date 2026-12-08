@@ -1679,9 +1679,16 @@ button.badge::after {
   }
 }
 
+/* A control whose change is on its way (API mode). It keeps the keyboard focus. */
+[data-saving] {
+  opacity: 0.5;
+  cursor: progress;
+}
+
 /* ===== Disabled controls (API mode is read-only) ===== */
 .icon-btn:disabled,
-.filter-select:disabled {
+.filter-select:disabled,
+.chip:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

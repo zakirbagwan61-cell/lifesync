@@ -1,7 +1,7 @@
 # LifeSync Frontend: Developer Guide
 
 **Stack:** React 18 + Vite 8, JavaScript, plain CSS, React Router 7, Lucide React, Hooks + Context API.
-**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data read-only.
+**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills can be changed there; the rest is read-only.
 
 For a feature overview, see the [project README](../README.md).
 
@@ -155,7 +155,7 @@ Each hook throws an error when used outside its provider, except `useAuth()`, wh
 | Reminders | `snoozes` | `snoozeReminder`, `unsnoozeReminder` |
 | Reset | | `resetAllData` |
 
-In API mode `useApp()` has the same names, but `AccountData` supplies them: the data comes from the account, `userName` is always `Friend` and the actions do nothing.
+In API mode `useApp()` has the same names, but `AccountData` supplies them: the data comes from the account, `userName` is always `Friend` and only the bill actions send anything; the others do nothing yet.
 
 Behaviour worth knowing (local mode):
 
@@ -218,7 +218,10 @@ When changing a saved data shape, keep existing users' data readable. There is n
 | `auth/validation.js` | Form rules matching the backend, and error wording |
 | `data/loadAccountData.js` | Reads the account's seven lists, checks them and copies the fields the pages use |
 | `context/AccountData.jsx` | Loads, keeps in memory and refreshes that data for `useApp()` |
-| `hooks/useReadOnly.js` | Disables the controls that would change data |
+| `hooks/useReadOnly.js` | Disables the controls of modules that cannot be changed, and all of them while data is stale |
+| `data/writableModules.js` | The modules that can be changed (now: bills) |
+| `data/writes.js`, `context/AccountWrites.js` | Outcomes and messages of a save, and the shared write functions |
+| `data/billActions.js`, `hooks/useBillActions.js` | The bill requests, and what the user is told about them |
 
 **Routes in API mode:** while signed out, every address leads to `/login` (or `/register`), and the requested page opens after sign-in. While signed in, those two addresses lead to the Dashboard. After a deliberate sign-out the last page is not remembered.
 
@@ -235,9 +238,21 @@ When changing a saved data shape, keep existing users' data readable. There is n
 - **Refresh:** when the tab becomes visible, all seven lists are loaded again if the last load or refresh finished at least 60 seconds earlier. This also applies after a failed refresh. Only one refresh runs at a time. Success replaces the data without a loading screen; failure keeps the earlier data without a message. A refused token signs you out. A tab that stays visible is not refreshed.
 - Signing out or changing account cancels requests and discards the data.
 
-**What differs inside the app:** a read-only notice, disabled controls for every change, the greeting name `Friend`, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
+**Saving:**
 
-**Limits:** nothing can be added or changed yet, and some empty lists still suggest adding an item. Dates are compared with this computer's date, which can differ from the account's time zone. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
+- A change is sent once and never retried. All seven lists are then loaded again. If that load fails, a banner says whether the change was saved, offers Retry and locks changes until a load succeeds.
+- While a bill is being saved, its controls wait, so two changes to it cannot overlap. A form stays open until the server accepts it, and shows the server's field errors.
+- An edit sends only the fields that differ from the bill as the form opened.
+- No answer, or a server fault, means the change may or may not have been saved, and the message says so. Adding again after that can create a duplicate bill.
+- **Paying** first saves the browser's time zone to the account (`PATCH /api/auth/me`), so the server dates the payment as this computer would. The last device to pay sets that zone. If this step fails, the payment is not sent, with one exception below.
+- **Unsupported time zone:** if the server refuses the zone name (`VALIDATION_ERROR`), the payment is still sent, without a warning. The account keeps its earlier zone (`Asia/Kolkata` for a new account) and the server dates the payment in it, so the date can differ from this computer's by a day. The same applies, without the zone step, if the browser reports no zone.
+- **Zone saved, payment not made:** the two are separate requests. If the payment then fails, is refused or is never sent (for example because sign-out began), the new zone stays on the account. It is not put back.
+- **Undo** after paying reopens the bill. The server removes next month's bill only if it created it for that payment and it is unpaid and unchanged. Deleting has no Undo.
+- **Signing out:** once it begins, no new save is sent, and a payment still at the time zone step is not sent. Requests already on their way are cancelled when sign-out finishes, but one the server has received can still take effect.
+
+**What differs inside the app:** a notice naming what can be changed, disabled controls for everything else, the greeting name `Friend`, Quick Add offering only a bill, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
+
+**Limits:** only bills can be added or changed, and some empty lists still suggest adding an item. Dates are compared with this computer's date, which can differ from the account's time zone until a payment has saved this computer's zone. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
 
 ---
 
@@ -416,6 +431,8 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 - [x] Login and Register pages, protected routes, auth context
 - [x] API mode reads the account's data, read-only, with loading, error and refresh handling
 - [ ] Add, change and delete through the API, one module at a time
+  - [x] Bills: add, edit, delete, pay and reopen
+  - [ ] Documents, subscriptions, tasks, appointments, snoozes and activity
 - [ ] Optional: one-time import of existing localStorage data to the server
 
 ---
@@ -434,4 +451,4 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 | 8 | Calendar, Search, Quick Add | Done |
 | 9 | Polish | Done |
 | After 9 | Redesign, insights, safety, quality tooling | Done |
-| 10 | Backend integration | In progress: accounts and read-only data |
+| 10 | Backend integration | In progress: accounts, account data and changing bills |

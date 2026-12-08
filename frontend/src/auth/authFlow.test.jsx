@@ -169,7 +169,7 @@ describe('signing in', () => {
     await signIn(user)
     expect(await heading('Tasks & Appointments')).toBeInTheDocument()
     expect(at()).toBe('/tasks?tab=tasks')
-    expect(screen.getByText(/read-only: showing your account's data/i)).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent('You can change: Bills.')
     expect(screen.getByText('Backend Ravi')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).not.toBeInTheDocument()
   })

@@ -41,6 +41,12 @@ export function describeFailure({ status = 0, code, fields, retryAfter } = {}) {
   return refused('Not saved. The server did not accept this change.')
 }
 
+// A step that had to come first failed, so the change itself was never sent.
+export function describeNotSent(error) {
+  if (error?.code === 'TOO_MANY_REQUESTS') return describeFailure(error).message
+  return 'Not saved. The server could not be reached or refused the request. Please try again.'
+}
+
 // Runs `onSaved` or `onFailed` for what a data action returned. A LocalStorage action returns nothing
 // and has already saved, so `onSaved` runs at once. An API action returns a promise of an outcome,
 // which is passed on (a form waits for it, see components/common/ItemForm.jsx).

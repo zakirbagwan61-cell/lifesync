@@ -10,7 +10,6 @@ import { formatDate, todayString } from '../utils/helpers'
 import { buildReminders, groupReminders, leadTimeSummary } from '../utils/reminders'
 import { KIND_ICONS, KIND_TONES, dueStatus, relativeDays } from '../utils/display'
 import useReminderActions, { DONE_LABEL } from '../hooks/useReminderActions'
-import useReadOnly from '../hooks/useReadOnly'
 
 const TABS = [
   { key: 'overdue', label: 'Overdue' },
@@ -21,8 +20,7 @@ const TABS = [
 
 export default function Reminders() {
   const { bills, documents, subscriptions, tasks, appointments, snoozes, unsnoozeReminder } = useApp()
-  const { markDone, snooze } = useReminderActions()
-  const { lockProps } = useReadOnly()
+  const { markDone, snooze, doneProps, snoozeProps } = useReminderActions()
 
   const [tab, setTab] = useState('upcoming')
 
@@ -93,7 +91,7 @@ export default function Reminders() {
                 {tab === 'snoozed' && (
                   <div className="reminder-actions">
                     <span className="muted">Until {formatDate(r.snoozedUntil)}</span>
-                    <button className="btn-secondary btn-small" onClick={() => unsnoozeReminder(r.id)} {...lockProps}>
+                    <button className="btn-secondary btn-small" onClick={() => unsnoozeReminder(r.id)} {...snoozeProps}>
                       Unsnooze
                     </button>
                   </div>
@@ -106,7 +104,7 @@ export default function Reminders() {
                         {r.date < todayString() ? 'Renew document' : 'View document'}
                       </Link>
                     ) : (
-                      <button className="btn-primary btn-small" onClick={() => markDone(r)} {...lockProps}>
+                      <button className="btn-primary btn-small" onClick={() => markDone(r)} {...doneProps(r)}>
                         {DONE_LABEL[r.kind]}
                       </button>
                     )}
@@ -116,7 +114,7 @@ export default function Reminders() {
                       aria-label={`Snooze duration for ${r.title}`}
                       value=""
                       onChange={(e) => e.target.value && snooze(r, Number(e.target.value))}
-                      {...lockProps}
+                      {...snoozeProps}
                     >
                       <option value="">Snooze</option>
                       <option value="1">1 day</option>

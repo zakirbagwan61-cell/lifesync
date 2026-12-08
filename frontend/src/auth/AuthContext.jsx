@@ -145,9 +145,13 @@ export function AuthProvider({ children, clientOptions, sessionStore }) {
 
   const retry = useCallback(() => setState((prev) => ({ ...prev, status: 'checking' })), [])
 
+  // True from the moment sign-out begins, and once the session has ended for any reason. Unlike
+  // `signingOut` it is current at once, so a save can ask right before it sends.
+  const isLeaving = useCallback(() => leaving.current || !store.read(), [store])
+
   const value = useMemo(
-    () => ({ ...state, signingOut, api, login, register, logout, retry }),
-    [state, signingOut, api, login, register, logout, retry]
+    () => ({ ...state, signingOut, api, login, register, logout, retry, isLeaving }),
+    [state, signingOut, api, login, register, logout, retry, isLeaving]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

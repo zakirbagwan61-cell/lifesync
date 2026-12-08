@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
-import useReadOnly from '../../hooks/useReadOnly'
+import { useAuth } from '../../auth/AuthContext'
+import { READ_ONLY_HINT } from '../../hooks/useReadOnly'
+import { WRITABLE_MODULES } from '../../data/writableModules'
+import { whenSaved } from '../../data/writes'
 import Modal from '../common/Modal'
 import ItemForm from '../common/ItemForm'
 import { todayString } from '../../utils/helpers'
@@ -12,11 +15,11 @@ import {
 
 // The things you can add from anywhere. `defaults` pre-fills the date with today.
 const TYPES = [
-  { key: 'bill', label: 'Bill', path: '/bills', fields: billFields, defaults: () => ({ dueDate: todayString() }) },
-  { key: 'task', label: 'Task', path: '/tasks', fields: taskFields, defaults: () => ({ deadline: todayString() }) },
-  { key: 'appointment', label: 'Appointment', path: '/tasks', fields: appointmentFields, defaults: () => ({ date: todayString() }) },
-  { key: 'subscription', label: 'Subscription', path: '/subscriptions', fields: subscriptionFields, defaults: () => ({ nextRenewal: todayString() }) },
-  { key: 'document', label: 'Document', path: '/documents', fields: documentFields, defaults: () => ({}) },
+  { key: 'bill', module: 'bills', label: 'Bill', path: '/bills', fields: billFields, defaults: () => ({ dueDate: todayString() }) },
+  { key: 'task', module: 'tasks', label: 'Task', path: '/tasks', fields: taskFields, defaults: () => ({ deadline: todayString() }) },
+  { key: 'appointment', module: 'appointments', label: 'Appointment', path: '/tasks', fields: appointmentFields, defaults: () => ({ date: todayString() }) },
+  { key: 'subscription', module: 'subscriptions', label: 'Subscription', path: '/subscriptions', fields: subscriptionFields, defaults: () => ({ nextRenewal: todayString() }) },
+  { key: 'document', module: 'documents', label: 'Document', path: '/documents', fields: documentFields, defaults: () => ({}) },
 ]
 
 // A popup that lets the user pick what to add, fill a short form, and save.
@@ -24,7 +27,10 @@ const TYPES = [
 // to a type restores its own entries.
 export default function QuickAdd({ isOpen, onClose }) {
   const navigate = useNavigate()
-  const { readOnly } = useReadOnly()
+  const apiMode = useAuth() !== null
+  // In API mode only the types that can be saved are offered. This is not the stale-data lock: a form
+  // that is already open stays open then, with what was typed, and saving it is refused.
+  const canAdd = (t) => !apiMode || WRITABLE_MODULES.includes(t.module)
   const { addBill, addTask, addAppointment, addSubscription, addDocument } = useApp()
   const [type, setType] = useState('bill')
   const [carried, setCarried] = useState({}) // values brought over from the previous type
@@ -67,13 +73,15 @@ export default function QuickAdd({ isOpen, onClose }) {
   }
 
   const handleSubmit = (values) => {
-    adders[type](values)
-    onClose()
-    navigate(current.path) // jump to the page so the user sees the new item
+    // Once saved, jump to the page so the user sees the new item.
+    return whenSaved(adders[type](values), () => {
+      onClose()
+      navigate(current.path)
+    })
   }
 
   return (
-    <Modal isOpen={isOpen && !readOnly} title="Quick Add" onClose={onClose}>
+    <Modal isOpen={isOpen && canAdd(current)} title="Quick Add" onClose={onClose}>
       <div className="type-chips">
         {TYPES.map((t) => (
           <button
@@ -81,6 +89,8 @@ export default function QuickAdd({ isOpen, onClose }) {
             type="button"
             className={`chip ${type === t.key ? 'active' : ''}`}
             onClick={() => switchType(t.key)}
+            disabled={!canAdd(t)}
+            title={canAdd(t) ? undefined : READ_ONLY_HINT}
           >
             {t.label}
           </button>

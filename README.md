@@ -6,8 +6,8 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 
 ## Status
 
-- **Frontend:** a working React app. By default all data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend and shows the account's data **read-only**.
-- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend uses it only in API mode, to manage sign-in and to read the account's data.
+- **Frontend:** a working React app. By default all data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend and shows the account's data. Only **bills** can be changed there so far.
+- **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend uses it only in API mode, to manage sign-in, to read the account's data and to change its bills.
 
 > **Your data and privacy:** everything you enter, **including document numbers such as Aadhaar or PAN**, is stored **unencrypted** in the browser you use. Anyone with access to that browser profile can read it. Clearing the site's data deletes it.
 
@@ -112,7 +112,7 @@ npm run dev
 
 In bash, use `VITE_DATA_SOURCE=api npm run dev`. To return to the default LocalStorage mode in PowerShell, run `Remove-Item Env:VITE_DATA_SOURCE` and restart the server.
 
-- **Read-only.** Pages show the signed-in account's data, and every control that would change it is disabled. A new account is empty, and the app cannot fill it yet.
+- **Only bills can be changed.** Pages show the signed-in account's data. You can add, edit, delete, pay and reopen bills; every other control that would change data is disabled. A new account is empty. Paying a bill also saves your browser's time zone to the account.
 - **Your browser data does not move to the account.** Data saved in LocalStorage is not shown, uploaded or changed while you are signed in. Only the light or dark theme is still read from and saved there.
 - **Refreshing:** when you return to the tab, the data is loaded again if the last load or refresh finished at least 60 seconds earlier. If that fails, the earlier data stays on screen without a message. Reloading the page always loads it again.
 - **Reset saved data**, offered on the error screen, is separate from your account: after confirmation it deletes the LifeSync data saved in this browser. Nothing in the account changes.
@@ -153,5 +153,5 @@ lifesync/
 - [x] Backend API with authentication, using temporary storage
 - [ ] A cloud database for the backend
 - [x] Show the account's data from the backend in the frontend (read-only)
-- [ ] Change data through the backend
+- [ ] Change data through the backend (bills done)
 - [ ] Secure document uploads, scheduled notifications, cloud sync

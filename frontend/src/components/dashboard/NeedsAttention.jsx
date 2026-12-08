@@ -9,7 +9,6 @@ import useToday from '../../hooks/useToday'
 import { KIND_PATHS } from '../../utils/insights'
 import { KIND_ICONS, KIND_TONES, dueStatus, relativeDays } from '../../utils/display'
 import useReminderActions, { DONE_LABEL } from '../../hooks/useReminderActions'
-import useReadOnly from '../../hooks/useReadOnly'
 
 const COLLAPSED_COUNT = 6
 
@@ -40,8 +39,7 @@ export default function NeedsAttention({ bills, documents, subscriptions, tasks,
   const [tab, setTab] = useState('today')
   const [billsOnly, setBillsOnly] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const { markDone, snooze } = useReminderActions()
-  const { lockProps } = useReadOnly()
+  const { markDone, snooze, doneProps, snoozeProps } = useReminderActions()
 
   // `today` changes at midnight, which rebuilds the lists so "Today" is never yesterday's items.
   const today = useToday()
@@ -113,7 +111,7 @@ export default function NeedsAttention({ bills, documents, subscriptions, tasks,
                         className="btn-primary btn-small"
                         aria-label={`${DONE_LABEL[r.kind]}: ${r.title}`}
                         onClick={() => markDone(r)}
-                        {...lockProps}
+                        {...doneProps(r)}
                       >
                         {DONE_LABEL[r.kind]}
                       </button>
@@ -123,7 +121,7 @@ export default function NeedsAttention({ bills, documents, subscriptions, tasks,
                       aria-label={`Snooze duration for ${r.title}`}
                       value=""
                       onChange={(e) => e.target.value && snooze(r, Number(e.target.value))}
-                      {...lockProps}
+                      {...snoozeProps}
                     >
                       <option value="">Snooze</option>
                       <option value="1">1 day</option>

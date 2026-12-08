@@ -2,6 +2,8 @@ import { useRef } from 'react'
 import { useApp } from '../context/AppContext'
 import { useToast } from '../context/ToastContext'
 import useReadOnly from './useReadOnly'
+import useBillActions from './useBillActions'
+import { billKey } from '../data/billActions'
 
 // Text of the main action button for each kind of reminder.
 export const DONE_LABEL = {
@@ -21,26 +23,35 @@ const DONE_MESSAGE = {
 
 // The "finish" and "snooze" actions for a reminder, shared by the Reminders page and the
 // Dashboard's Needs attention panel. Every action is one click and offers Undo.
+// In API mode each button is locked or unlocked with its own module: use `doneProps` and `snoozeProps`.
 export default function useReminderActions() {
   const {
     subscriptions, snoozeReminder, unsnoozeReminder,
-    markBillPaid, reopenBill, toggleTask, toggleAppointment, renewSubscription, updateSubscription,
+    toggleTask, toggleAppointment, renewSubscription, updateSubscription,
   } = useApp()
   const toast = useToast()
-  const { readOnly } = useReadOnly()
+  const bills = useBillActions()
+  const locks = {
+    bill: useReadOnly('bills'),
+    task: useReadOnly('tasks'),
+    appointment: useReadOnly('appointments'),
+    subscription: useReadOnly('subscriptions'),
+  }
+  const snoozes = useReadOnly('snoozes')
 
   // An Undo button can be pressed a few seconds later, so it reads the newest functions from here.
   const latest = useRef({})
-  latest.current = { reopenBill, toggleTask, toggleAppointment, updateSubscription, unsnoozeReminder }
+  latest.current = { toggleTask, toggleAppointment, updateSubscription, unsnoozeReminder }
 
   // Run the right action in the right module when the user finishes a reminder.
   const markDone = (r) => {
-    if (readOnly) return
-    let undo
+    if (locks[r.kind]?.readOnly) return
     if (r.kind === 'bill') {
-      markBillPaid(r.sourceId)
-      undo = () => latest.current.reopenBill(r.sourceId)
-    } else if (r.kind === 'task') {
+      bills.pay(r.sourceId, r.title) // says what happened itself
+      return
+    }
+    let undo
+    if (r.kind === 'task') {
       toggleTask(r.sourceId)
       undo = () => latest.current.toggleTask(r.sourceId) // toggling again puts it back to pending
     } else if (r.kind === 'appointment') {
@@ -56,7 +67,7 @@ export default function useReminderActions() {
 
   // Snoozing hides a reminder for a while; Undo brings it straight back.
   const snooze = (r, days) => {
-    if (readOnly) return
+    if (snoozes.readOnly) return
     snoozeReminder(r.id, days)
     toast({
       message: `"${r.title}" snoozed for ${days === 30 ? '1 month' : days === 7 ? '1 week' : `${days} day${days === 1 ? '' : 's'}`}`,
@@ -64,5 +75,11 @@ export default function useReminderActions() {
     })
   }
 
-  return { markDone, snooze }
+  // Spread on the reminder's buttons, after their other properties.
+  const doneProps = (r) => ({
+    ...locks[r.kind]?.lockProps,
+    ...(r.kind === 'bill' ? bills.savingProps(billKey(r.sourceId)) : null),
+  })
+
+  return { markDone, snooze, doneProps, snoozeProps: snoozes.lockProps }
 }

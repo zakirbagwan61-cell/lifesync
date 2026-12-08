@@ -91,7 +91,7 @@ describe('showing the account', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Signing you in' })).toBeInTheDocument()
     expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
     expect(screen.queryByText(/Browser Name/)).not.toBeInTheDocument()
-    expect(screen.getByText(/read-only: showing your account's data/i)).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent('You can change: Bills.')
   })
 
   it('shows nothing of the app while the lists are on their way', async () => {
@@ -259,6 +259,8 @@ describe('refreshing when the tab is looked at again', () => {
     const fetch = backend({ replies: { '/api/bills': (init) => reply.bills(init), ...options.replies } })
     const app = start('/bills', { fetch, strict: options.strict })
     await screen.findByText('House rent')
+    // The screen can appear before its effects have run, for example the one that listens for the tab.
+    await act(async () => {})
     return { ...app, reply, before: loads(fetch) }
   }
 
@@ -445,7 +447,7 @@ describe('refreshing when the tab is looked at again', () => {
 })
 
 describe('the shared data and actions', () => {
-  it('are the same in both modes, and the actions do nothing for an account', async () => {
+  it('are the same in both modes, and only the bill actions send anything for an account', async () => {
     const local = renderHook(() => useApp(), { wrapper: AppProvider })
     const names = Object.keys(local.result.current).sort()
     local.unmount()
@@ -460,7 +462,9 @@ describe('the shared data and actions', () => {
     const data = result.current
     const requests = fetch.mock.calls.length
     act(() => {
-      for (const value of Object.values(data)) if (typeof value === 'function') value('b-rent', {})
+      for (const [name, value] of Object.entries(data)) {
+        if (typeof value === 'function' && !/Bill/.test(name)) value('b-rent', {})
+      }
     })
     expect(result.current.bills).toBe(data.bills)
     expect(fetch.mock.calls).toHaveLength(requests)

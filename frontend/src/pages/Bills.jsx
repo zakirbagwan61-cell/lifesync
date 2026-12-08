@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Pencil, Trash2, CheckCircle, Receipt, Clock, AlertTriangle, IndianRupee, RotateCcw } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import PageHeader from '../components/common/PageHeader'
@@ -12,9 +12,12 @@ import { formatCurrency, formatDate, daysUntil } from '../utils/helpers'
 
 import { CATEGORIES, billFields } from '../utils/fields'
 import { useConfirm } from '../context/ConfirmContext'
-import { useToast } from '../context/ToastContext'
 import useFocusItem from '../hooks/useFocusItem'
 import useReadOnly from '../hooks/useReadOnly'
+import useBillActions from '../hooks/useBillActions'
+import { useAccountWrites } from '../context/AccountWrites'
+import { NEW_BILL_KEY, billKey } from '../data/billActions'
+import { whenSaved } from '../data/writes'
 
 // Work out which badge a bill should show.
 function getStatus(bill) {
@@ -26,14 +29,11 @@ function getStatus(bill) {
 }
 
 export default function Bills() {
-  const { bills, addBill, updateBill, deleteBill, markBillPaid, reopenBill } = useApp()
+  const { bills, addBill, updateBill } = useApp()
     const confirm = useConfirm()
-  const toast = useToast()
-  const { lockProps } = useReadOnly()
-
-  // An Undo button can be pressed a few seconds later, so it reads the newest function from here.
-  const latest = useRef({})
-  latest.current = { reopenBill }
+  const { lockProps } = useReadOnly('bills')
+  const { pay, reopen, remove, isSaving, savingProps, sayFailed } = useBillActions()
+  const apiMode = useAccountWrites() !== null
 
   const [tab, setTab] = useState('upcoming') // 'upcoming' | 'history'
   const [category, setCategory] = useState('All')
@@ -62,33 +62,49 @@ export default function Bills() {
         : a.dueDate.localeCompare(b.dueDate) // soonest due first
     )
 
+  // A form may still be waiting when the user leaves the page: a failure is then said in a message.
+  const onPage = useRef(true)
+  useEffect(() => {
+    onPage.current = true
+    return () => {
+      onPage.current = false
+    }
+  }, [])
+
+  // In API mode a deleted row disappears only after the dialog has closed, taking the focus with it.
+  const deleted = useRef(null)
+  useEffect(() => {
+    if (!deleted.current || bills.some((b) => b.id === deleted.current)) return
+    deleted.current = null
+    if (document.activeElement !== document.body) return
+    const heading = document.querySelector('main h1')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus()
+  }, [bills])
+
   const openAdd = () => {
+    if (isSaving(NEW_BILL_KEY)) return
     setEditingBill(null)
     setModalOpen(true)
   }
   const openEdit = (bill) => {
+    if (isSaving(billKey(bill.id))) return
     setEditingBill(bill)
     setModalOpen(true)
   }
   const closeModal = () => setModalOpen(false)
 
+  // The form stays open until the change is saved.
   const handleSubmit = (values) => {
-    if (editingBill) updateBill(editingBill.id, values)
-    else addBill(values)
-    closeModal()
-  }
-
-  // Paying is one click, so it offers Undo (which also removes the automatic next-month copy of a recurring bill).
-  const handleMarkPaid = (bill) => {
-    markBillPaid(bill.id)
-    toast({
-      message: `"${bill.title}" marked as paid`,
-      onAction: () => latest.current.reopenBill(bill.id),
+    const result = editingBill ? updateBill(editingBill.id, values, editingBill) : addBill(values)
+    return whenSaved(result, closeModal, (outcome) => {
+      if (!onPage.current) sayFailed(editingBill?.title ?? values.title)(outcome)
     })
   }
 
   // Reopening from payment history asks first, because the payment date is cleared.
   const handleReopen = async (bill) => {
+    if (isSaving(billKey(bill.id))) return
     const ok = await confirm({
       title: 'Reopen bill',
       message: `Move "${bill.title}" back to Upcoming as unpaid? Its payment date will be cleared.${
@@ -97,17 +113,19 @@ export default function Bills() {
       confirmLabel: 'Reopen',
       variant: 'primary',
     })
-    if (ok) reopenBill(bill.id)
+    if (ok) reopen(bill.id, bill.title)
   }
 
   const handleDelete = async (bill) => {
-  const ok = await confirm({
-    title: 'Delete bill',
-    message: `Delete "${bill.title}"? This cannot be undone.`
-  })
-
-  if (ok) deleteBill(bill.id)
-}
+    if (isSaving(billKey(bill.id))) return
+    const ok = await confirm({
+      title: 'Delete bill',
+      message: `Delete "${bill.title}"? This cannot be undone.`,
+    })
+    if (!ok) return
+    if (apiMode) deleted.current = bill.id
+    remove(bill.id, bill.title)
+  }
 
   return (
     <>
@@ -115,7 +133,7 @@ export default function Bills() {
         title="Bills & Payments"
         subtitle="Track bills, due dates and payment history."
         action={
-          <button className="btn-primary" onClick={openAdd} {...lockProps}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(NEW_BILL_KEY)}>
             <Plus size={18} /> Add bill
           </button>
         }
@@ -154,7 +172,7 @@ export default function Bills() {
           message={tab === 'history' ? 'Paid bills will appear here.' : 'Add a bill to start tracking it.'}
           action={
             tab === 'upcoming' && (
-              <button className="btn-primary" onClick={openAdd} {...lockProps}>
+              <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(NEW_BILL_KEY)}>
                 <Plus size={18} /> Add bill
               </button>
             )
@@ -187,18 +205,18 @@ export default function Bills() {
                   <td>
                     <div className="row-actions">
                       {bill.status !== 'paid' ? (
-                        <button className="icon-btn" title="Mark as paid" aria-label={`Mark ${bill.title} as paid`} onClick={() => handleMarkPaid(bill)} {...lockProps}>
+                        <button className="icon-btn" title="Mark as paid" aria-label={`Mark ${bill.title} as paid`} onClick={() => pay(bill.id, bill.title)} {...lockProps} {...savingProps(billKey(bill.id))}>
                           <CheckCircle size={18} />
                         </button>
                       ) : (
-                        <button className="icon-btn" title="Reopen (mark as unpaid)" aria-label={`Reopen ${bill.title}`} onClick={() => handleReopen(bill)} {...lockProps}>
+                        <button className="icon-btn" title="Reopen (mark as unpaid)" aria-label={`Reopen ${bill.title}`} onClick={() => handleReopen(bill)} {...lockProps} {...savingProps(billKey(bill.id))}>
                           <RotateCcw size={18} />
                         </button>
                       )}
-                      <button className="icon-btn" title="Edit" aria-label={`Edit ${bill.title}`} onClick={() => openEdit(bill)} {...lockProps}>
+                      <button className="icon-btn" title="Edit" aria-label={`Edit ${bill.title}`} onClick={() => openEdit(bill)} {...lockProps} {...savingProps(billKey(bill.id))}>
                         <Pencil size={18} />
                       </button>
-                      <button className="icon-btn" title="Delete" aria-label={`Delete ${bill.title}`} onClick={() => handleDelete(bill)} {...lockProps}>
+                      <button className="icon-btn" title="Delete" aria-label={`Delete ${bill.title}`} onClick={() => handleDelete(bill)} {...lockProps} {...savingProps(billKey(bill.id))}>
                         <Trash2 size={18} />
                       </button>
                     </div>
