@@ -6,7 +6,7 @@
 
 > **Temporary storage is not persistence.** Until Phase 13 is complete, **all backend data is lost when the server restarts**, and the backend must not be used for real data.
 
-**Rule:** one phase at a time, each ending with passing tests. The frontend uses LocalStorage by default. Its optional [API mode](../frontend/FRONTEND.md#api-mode-and-accounts) signs in through this API, reads the account's data and changes its bills and documents; changing the other data is later frontend work. Backend phase numbers no longer pair with frontend phase numbers.
+**Rule:** one phase at a time, each ending with passing tests. The frontend uses LocalStorage by default. Its optional [API mode](../frontend/FRONTEND.md#api-mode-and-accounts) signs in through this API, reads the account's data and changes its bills, documents and subscriptions; changing the other data is later frontend work. Backend phase numbers no longer pair with frontend phase numbers.
 
 The routes, inputs, answers, error codes and limits are described in the [API guide](API.md).
 

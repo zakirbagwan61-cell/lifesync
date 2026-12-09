@@ -15,7 +15,7 @@ import { ConfirmProvider } from '../context/ConfirmContext'
 import { ToastProvider } from '../context/ToastContext'
 import { READ_ONLY_HINT } from '../hooks/useReadOnly'
 import useReminderActions from '../hooks/useReminderActions'
-import { bills, documents, seedStorage, storageFixture } from '../test/fixtures'
+import { bills, documents, seedStorage, storageFixture, subscriptions } from '../test/fixtures'
 import { apiAnswers, dataFetch, emptyAnswers, ok } from '../test/apiFixtures'
 import { freezeToday, renderApp } from '../test/render'
 
@@ -98,7 +98,8 @@ const PLACES = [
   {
     place: 'Subscriptions',
     route: '/subscriptions',
-    controls: ['Add subscription', 'Auto-renew for Netflix', 'Mark Netflix as renewed', 'Edit Netflix', 'Delete Netflix'],
+    controls: [],
+    usable: ['Add subscription', 'Auto-renew for Netflix', 'Mark Netflix as renewed', 'Edit Netflix', 'Delete Netflix'],
   },
   {
     place: 'Tasks',
@@ -120,8 +121,8 @@ const PLACES = [
   {
     place: 'Reminders, upcoming',
     route: '/reminders',
-    controls: ['Mark done', 'Mark renewed', 'Snooze duration for House rent'],
-    usable: ['Mark paid'],
+    controls: ['Mark done', 'Snooze duration for House rent'],
+    usable: ['Mark paid', 'Mark renewed'],
   },
   {
     place: 'Reminders, overdue',
@@ -150,7 +151,8 @@ const SAFE_NAMES = [
   /^Show (\d+ more|fewer)$/,
 ]
 
-// The controls API mode leaves usable: Quick Add and everything that changes a bill or a document.
+// The controls API mode leaves usable: Quick Add and everything that changes a bill, a document or a
+// subscription.
 const USABLE = new Set([
   'Quick Add',
   'Add bill',
@@ -164,6 +166,15 @@ const USABLE = new Set([
   ]),
   'Add document',
   ...documents.flatMap(({ type, holder }) => [`Edit ${type} (${holder})`, `Delete ${type} (${holder})`]),
+  'Add subscription',
+  'Mark renewed',
+  ...subscriptions.flatMap(({ name }) => [
+    `Auto-renew for ${name}`,
+    `Mark ${name} as renewed`,
+    `Mark renewed: ${name}`,
+    `Edit ${name}`,
+    `Delete ${name}`,
+  ]),
 ])
 
 const nameOf = (el) => el.getAttribute('aria-label') ?? el.textContent.trim()
@@ -229,7 +240,7 @@ describe('API mode', () => {
     onlyReads(fetch)
   })
 
-  it.each(PLACES.filter((p) => p.usable))('$place: the bill or document controls and Quick Add are usable', async ({ route, tab, usable }) => {
+  it.each(PLACES.filter((p) => p.usable))('$place: the changeable controls and Quick Add are usable', async ({ route, tab, usable }) => {
     const { user } = await renderApiApp(route)
     await openTab(user, tab)
     for (const name of [...usable, 'Quick Add']) {
@@ -250,7 +261,6 @@ describe('API mode', () => {
   })
 
   it.each([
-    ['/subscriptions', undefined, 'Add subscription'],
     ['/tasks', undefined, 'Add task'],
     ['/tasks', /Appointments/, 'Add appointment'],
   ])('disables both Add buttons of an empty %s page (%s)', async (route, tab, name) => {
@@ -264,6 +274,7 @@ describe('API mode', () => {
   it.each([
     ['/bills', 'Add bill'],
     ['/documents', 'Add document'],
+    ['/subscriptions', 'Add subscription'],
   ])('offers both Add buttons of an empty %s page', async (route, name) => {
     await renderApiApp(route, { answers: emptyAnswers() })
     const buttons = controlsNamed(name)
@@ -297,7 +308,7 @@ describe('API mode', () => {
     </MemoryRouter>
   )
 
-  it('offers only a bill or a document in Quick Add', async () => {
+  it('offers only a bill, a document or a subscription in Quick Add', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
     render(
       <>
@@ -309,7 +320,8 @@ describe('API mode', () => {
     await screen.findByText('loaded')
     expect(screen.getByRole('button', { name: 'Bill' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Document' })).toBeEnabled()
-    for (const name of ['Task', 'Appointment', 'Subscription']) {
+    expect(screen.getByRole('button', { name: 'Subscription' })).toBeEnabled()
+    for (const name of ['Task', 'Appointment']) {
       expect(screen.getByRole('button', { name })).toBeDisabled()
       expect(screen.getByRole('button', { name })).toHaveAttribute('title', READ_ONLY_HINT)
     }
@@ -324,13 +336,13 @@ describe('API mode', () => {
     for (const [kind, sourceId] of [
       ['task', 't-groceries'],
       ['appointment', 'a-team'],
-      ['subscription', 's-netflix'],
     ]) {
       const reminder = { id: `${kind}-${sourceId}`, kind, sourceId, title: kind }
       result.current.markDone(reminder)
       result.current.snooze(reminder, 1)
     }
     result.current.snooze({ id: 'bill-b-power', kind: 'bill', sourceId: 'b-power', title: 'bill' }, 1)
+    result.current.snooze({ id: 'subscription-s-netflix', kind: 'subscription', sourceId: 's-netflix', title: 'sub' }, 1)
     expect(document.querySelector('.toast')).toBeNull()
     expect(everythingSaved()).toEqual(before)
   })

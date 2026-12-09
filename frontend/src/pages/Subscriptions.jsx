@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Pencil, Trash2, RefreshCw, Repeat, IndianRupee, CalendarClock, Layers } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import PageHeader from '../components/common/PageHeader'
@@ -10,9 +10,13 @@ import { formatCurrency, formatDate, daysUntil } from '../utils/helpers'
 
 import { CYCLES, subscriptionFields } from '../utils/fields'
 import { useConfirm } from '../context/ConfirmContext'
-import { useToast } from '../context/ToastContext'
 import useFocusItem from '../hooks/useFocusItem'
 import useReadOnly from '../hooks/useReadOnly'
+import useSubscriptionActions from '../hooks/useSubscriptionActions'
+import useToday from '../hooks/useToday'
+import { useAccountWrites } from '../context/AccountWrites'
+import { NEW_SUBSCRIPTION_KEY, subscriptionKey } from '../data/subscriptionActions'
+import { whenSaved } from '../data/writes'
 import { renewingSoonCount } from '../utils/subscriptions'
 
 // A subscription is "renewing soon" when it renews within this many days.
@@ -34,20 +38,12 @@ function getRenewalInfo(sub) {
 }
 
 export default function Subscriptions() {
-  const {
-    subscriptions,
-    addSubscription,
-    updateSubscription,
-    deleteSubscription,
-    renewSubscription,
-  } = useApp()
+  const { subscriptions, addSubscription, updateSubscription } = useApp()
   const confirm = useConfirm()
-  const toast = useToast()
-  const { lockProps } = useReadOnly()
-
-  // An Undo button can be pressed a few seconds later, so it reads the newest function from here.
-  const latest = useRef({})
-  latest.current = { updateSubscription }
+  const { lockProps } = useReadOnly('subscriptions')
+  const { renew, toggleAutoRenew, remove, isSaving, savingProps, sayFailed } = useSubscriptionActions()
+  const apiMode = useAccountWrites() !== null
+  useToday() // re-renders at midnight, so the renewal badges and counts stay correct
 
   const [cycleFilter, setCycleFilter] = useState('All')
   const [modalOpen, setModalOpen] = useState(false)
@@ -67,36 +63,52 @@ export default function Subscriptions() {
     .filter((s) => cycleFilter === 'All' || s.cycle === cycleFilter)
     .sort((a, b) => a.nextRenewal.localeCompare(b.nextRenewal))
 
+  // A form may still be waiting when the user leaves the page: a failure is then said in a message.
+  const onPage = useRef(true)
+  useEffect(() => {
+    onPage.current = true
+    return () => {
+      onPage.current = false
+    }
+  }, [])
+
+  // In API mode a deleted row disappears only after the dialog has closed, taking the focus with it.
+  const deleted = useRef(null)
+  useEffect(() => {
+    if (!deleted.current || subscriptions.some((s) => s.id === deleted.current)) return
+    deleted.current = null
+    if (document.activeElement !== document.body) return
+    const heading = document.querySelector('main h1')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus()
+  }, [subscriptions])
+
   const openAdd = () => {
+    if (isSaving(NEW_SUBSCRIPTION_KEY)) return
     setEditingSub(null)
     setModalOpen(true)
   }
   const openEdit = (sub) => {
+    if (isSaving(subscriptionKey(sub.id))) return
     setEditingSub(sub)
     setModalOpen(true)
   }
   const closeModal = () => setModalOpen(false)
 
+  // The form stays open until the change is saved.
   const handleSubmit = (values) => {
-    if (editingSub) updateSubscription(editingSub.id, values)
-    else addSubscription(values)
-    closeModal()
-  }
-
-  // Renewing moves the date forward in one click, so it offers Undo. Undo puts the exact
-  // previous date back (adding and subtracting months could shift a date like 31 Jan).
-  const handleRenew = (sub) => {
-    const previousDate = sub.nextRenewal
-    renewSubscription(sub.id)
-    toast({
-      message: `"${sub.name}" marked as renewed`,
-      onAction: () => latest.current.updateSubscription(sub.id, { nextRenewal: previousDate }),
+    const result = editingSub ? updateSubscription(editingSub.id, values, editingSub) : addSubscription(values)
+    return whenSaved(result, closeModal, (outcome) => {
+      if (!onPage.current) sayFailed((editingSub ?? values).name)(outcome)
     })
   }
 
-    const handleDelete = async (sub) => {
+  const handleDelete = async (sub) => {
+    if (isSaving(subscriptionKey(sub.id))) return
     const ok = await confirm({ title: 'Delete subscription', message: `Delete "${sub.name}"? This cannot be undone.` })
-    if (ok) deleteSubscription(sub.id)
+    if (!ok) return
+    if (apiMode) deleted.current = sub.id
+    remove(sub.id, sub.name)
   }
 
   return (
@@ -105,7 +117,7 @@ export default function Subscriptions() {
         title="Subscriptions"
         subtitle="Track renewals and total subscription spending."
         action={
-          <button className="btn-primary" onClick={openAdd} {...lockProps}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(NEW_SUBSCRIPTION_KEY)}>
             <Plus size={18} /> Add subscription
           </button>
         }
@@ -133,7 +145,7 @@ export default function Subscriptions() {
           title="No subscriptions here"
           message="Add a subscription to track its renewal date and cost."
           action={
-            <button className="btn-primary" onClick={openAdd} {...lockProps}>
+            <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(NEW_SUBSCRIPTION_KEY)}>
               <Plus size={18} /> Add subscription
             </button>
           }
@@ -176,21 +188,22 @@ export default function Subscriptions() {
                         title="Click to toggle auto-renew"
                         aria-label={`Auto-renew for ${sub.name}`}
                         aria-pressed={sub.autoRenew}
-                        onClick={() => updateSubscription(sub.id, { autoRenew: !sub.autoRenew })}
+                        onClick={() => toggleAutoRenew(sub)}
                         {...lockProps}
+                        {...savingProps(subscriptionKey(sub.id))}
                       >
                         {sub.autoRenew ? 'On' : 'Off'}
                       </button>
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button className="icon-btn" title="Mark as renewed" aria-label={`Mark ${sub.name} as renewed`} onClick={() => handleRenew(sub)} {...lockProps}>
+                        <button className="icon-btn" title="Mark as renewed" aria-label={`Mark ${sub.name} as renewed`} onClick={() => renew(sub.id, sub.name)} {...lockProps} {...savingProps(subscriptionKey(sub.id))}>
                           <RefreshCw size={18} />
                         </button>
-                        <button className="icon-btn" title="Edit" aria-label={`Edit ${sub.name}`} onClick={() => openEdit(sub)} {...lockProps}>
+                        <button className="icon-btn" title="Edit" aria-label={`Edit ${sub.name}`} onClick={() => openEdit(sub)} {...lockProps} {...savingProps(subscriptionKey(sub.id))}>
                           <Pencil size={18} />
                         </button>
-                        <button className="icon-btn" title="Delete" aria-label={`Delete ${sub.name}`} onClick={() => handleDelete(sub)} {...lockProps}>
+                        <button className="icon-btn" title="Delete" aria-label={`Delete ${sub.name}`} onClick={() => handleDelete(sub)} {...lockProps} {...savingProps(subscriptionKey(sub.id))}>
                           <Trash2 size={18} />
                         </button>
                       </div>

@@ -229,6 +229,9 @@ function LocalAppProvider({ children }) {
     logActivity('subscription', 'renewed', sub?.name || 'Subscription', id)
   }
 
+  // "Undo" after renewing: put the exact previous date back.
+  const undoRenewal = (id, { previousRenewal }) => updateSubscription(id, { nextRenewal: previousRenewal })
+
   // ----- Task actions -----
   const addTask = (data) => {
     const id = generateId()
@@ -320,6 +323,7 @@ function LocalAppProvider({ children }) {
     updateSubscription,
     deleteSubscription,
     renewSubscription,
+    undoRenewal,
     tasks,
     addTask,
     updateTask,

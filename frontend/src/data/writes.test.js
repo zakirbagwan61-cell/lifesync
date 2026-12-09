@@ -38,6 +38,8 @@ describe('describeFailure', () => {
     [{ status: 404, code: 'BILL_NOT_FOUND' }, true, /no longer exists/],
     [{ status: 409, code: 'BILL_ALREADY_PAID' }, true, /changed elsewhere/],
     [{ status: 409, code: 'RECORD_LIMIT_REACHED' }, true, /record limit/],
+    [{ status: 409, code: 'SUBSCRIPTION_RENEWAL_LIMIT' }, true, /renewed past the year 2100/],
+    [{ status: 409, code: 'SUBSCRIPTION_CHANGED' }, true, /changed elsewhere/],
     [{ status: 429, code: 'TOO_MANY_REQUESTS', retryAfter: 1 }, false, /about 1 second,/],
     [{ status: 429, code: 'TOO_MANY_REQUESTS' }, false, /a moment/],
     [{ status: 400, code: 'VALIDATION_ERROR' }, false, /did not accept these details/],

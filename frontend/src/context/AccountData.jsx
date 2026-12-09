@@ -16,6 +16,7 @@ import { DataUnavailable, LoadingData } from '../components/auth/SessionStatus'
 import { createBillActions } from '../data/billActions'
 import { createDocumentActions } from '../data/documentActions'
 import { loadAccountData } from '../data/loadAccountData'
+import { createSubscriptionActions } from '../data/subscriptionActions'
 import { WRITABLE_MODULES } from '../data/writableModules'
 import { IGNORED, changedFields, describeFailure, describeNotSent, failed } from '../data/writes'
 import { AccountWritesContext } from './AccountWrites'
@@ -25,13 +26,12 @@ const REFRESH_AFTER_MS = 60_000
 const ignore = () => {}
 
 // The same actions as the LocalStorage data layer. These do nothing yet: each integration step
-// replaces its own (data/billActions.js, data/documentActions.js), and until then the controls that
-// call them are disabled.
+// replaces its own (data/billActions.js, data/documentActions.js, data/subscriptionActions.js), and
+// until then the controls that call them are disabled.
 const ACTIONS = Object.freeze(
   Object.fromEntries(
     [
       'setUserName',
-      'addSubscription', 'updateSubscription', 'deleteSubscription', 'renewSubscription',
       'addTask', 'updateTask', 'deleteTask', 'toggleTask',
       'addAppointment', 'updateAppointment', 'deleteAppointment', 'toggleAppointment',
       'clearActivity', 'snoozeReminder', 'unsnoozeReminder',
@@ -52,6 +52,8 @@ export default function AccountData({ children }) {
   // The newest load: { controller, running, done }. Starting one cancels the one before, so an older
   // answer can never replace a newer one.
   const loading = useRef(null)
+  // The newest data loaded, for an action that has to check it at the moment it runs.
+  const dataRef = useRef(null)
 
   // `stale` is also kept in a ref: a change asked for right after a failed load must already be refused.
   const staleRef = useRef(null)
@@ -78,6 +80,7 @@ export default function AccountData({ children }) {
         if (staleRef.current) setStale({ ...staleRef.current, error })
         return error
       }
+      dataRef.current = data
       setState({ status: 'ready', data })
       setStale(null)
       return null
@@ -195,6 +198,16 @@ export default function AccountData({ children }) {
 
   const billActions = useMemo(() => createBillActions({ api, write, edit }), [api, write, edit])
   const documentActions = useMemo(() => createDocumentActions({ write, edit }), [write, edit])
+  const subscriptionActions = useMemo(
+    () =>
+      createSubscriptionActions({
+        write,
+        edit,
+        isPending: (key) => pending.current.has(key),
+        getSubscriptions: () => dataRef.current?.subscriptions ?? [],
+      }),
+    [write, edit]
+  )
 
   // ----- Refresh -----
   // Only while data is on screen: after a failed first load there is Retry, which never waits.
@@ -222,7 +235,14 @@ export default function AccountData({ children }) {
   return (
     <AccountWritesContext.Provider value={writes}>
       {/* The name is fixed: the one saved in this browser may belong to someone else. */}
-      {children({ userName: 'Friend', ...state.data, ...ACTIONS, ...billActions, ...documentActions })}
+      {children({
+        userName: 'Friend',
+        ...state.data,
+        ...ACTIONS,
+        ...billActions,
+        ...documentActions,
+        ...subscriptionActions,
+      })}
     </AccountWritesContext.Provider>
   )
 }

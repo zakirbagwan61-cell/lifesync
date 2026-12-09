@@ -133,9 +133,9 @@ afterEach(() => {
 })
 
 describe('as shipped', () => {
-  it('can change bills and documents, and nothing else', async () => {
+  it('can change bills, documents and subscriptions, and nothing else', async () => {
     const actual = await vi.importActual('../data/writableModules')
-    expect(actual.WRITABLE_MODULES).toEqual(['bills', 'documents'])
+    expect(actual.WRITABLE_MODULES).toEqual(['bills', 'documents', 'subscriptions'])
   })
 })
 

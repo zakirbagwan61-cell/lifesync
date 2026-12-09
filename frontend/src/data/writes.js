@@ -36,6 +36,10 @@ export function describeFailure({ status = 0, code, fields, retryAfter } = {}) {
   if (code === 'RECORD_LIMIT_REACHED') {
     return refused('Not saved. Your account has reached its record limit.', { reload: true })
   }
+  // A 409 of its own: nothing was changed elsewhere, the date is simply as far as it can go.
+  if (code === 'SUBSCRIPTION_RENEWAL_LIMIT') {
+    return refused('Not saved. A subscription cannot be renewed past the year 2100.', { reload: true })
+  }
   if (status === 404) return refused('Not saved. That item no longer exists.', { reload: true })
   if (status === 409) return refused('Not saved. The item may have been changed elsewhere.', { reload: true })
   return refused('Not saved. The server did not accept this change.')

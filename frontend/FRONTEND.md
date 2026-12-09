@@ -1,7 +1,7 @@
 # LifeSync Frontend: Developer Guide
 
 **Stack:** React 18 + Vite 8, JavaScript, plain CSS, React Router 7, Lucide React, Hooks + Context API.
-**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills and documents can be changed there; the rest is read-only.
+**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills, documents and subscriptions can be changed there; the rest is read-only.
 
 For a feature overview, see the [project README](../README.md).
 
@@ -148,7 +148,7 @@ Each hook throws an error when used outside its provider, except `useAuth()`, wh
 | User | `userName` | `setUserName` |
 | Bills | `bills` | `addBill`, `updateBill`, `deleteBill`, `markBillPaid`, `reopenBill` |
 | Documents | `documents` | `addDocument`, `updateDocument`, `deleteDocument` |
-| Subscriptions | `subscriptions` | `addSubscription`, `updateSubscription`, `deleteSubscription`, `renewSubscription` |
+| Subscriptions | `subscriptions` | `addSubscription`, `updateSubscription`, `deleteSubscription`, `renewSubscription`, `undoRenewal` |
 | Tasks | `tasks` | `addTask`, `updateTask`, `deleteTask`, `toggleTask` |
 | Appointments | `appointments` | `addAppointment`, `updateAppointment`, `deleteAppointment`, `toggleAppointment` |
 | Activity | `activity` | `clearActivity` |
@@ -219,10 +219,11 @@ When changing a saved data shape, keep existing users' data readable. There is n
 | `data/loadAccountData.js` | Reads the account's seven lists, checks them and copies the fields the pages use |
 | `context/AccountData.jsx` | Loads, keeps in memory and refreshes that data for `useApp()` |
 | `hooks/useReadOnly.js` | Disables the controls of modules that cannot be changed, and all of them while data is stale |
-| `data/writableModules.js` | The modules that can be changed (now: bills and documents) |
+| `data/writableModules.js` | The modules that can be changed (now: bills, documents and subscriptions) |
 | `data/writes.js`, `context/AccountWrites.js` | Outcomes and messages of a save, and the shared write functions |
 | `data/billActions.js`, `hooks/useBillActions.js` | The bill requests, and what the user is told about them |
 | `data/documentActions.js` | The document requests |
+| `data/subscriptionActions.js`, `hooks/useSubscriptionActions.js` | The subscription requests, and what the user is told about them |
 | `hooks/useSaving.js` | Holds the controls of an item while its change is on its way |
 
 **Routes in API mode:** while signed out, every address leads to `/login` (or `/register`), and the requested page opens after sign-in. While signed in, those two addresses lead to the Dashboard. After a deliberate sign-out the last page is not remembered.
@@ -243,27 +244,30 @@ When changing a saved data shape, keep existing users' data readable. There is n
 **Saving:**
 
 - A change is sent once and never retried. All seven lists are then loaded again. If that load fails, a banner says whether the change was saved, offers Retry and locks changes until a load succeeds.
-- While a bill or document is being saved, its controls wait, so two changes to it cannot overlap. Different items can be saved at the same time. A form stays open until the server accepts it, and shows the server's field errors. Quick Add cannot switch type until its save has finished.
+- While a bill, document or subscription is being saved, its controls wait, so two changes to it cannot overlap. Different items can be saved at the same time. A form stays open until the server accepts it, and shows the server's field errors. Quick Add cannot switch type until its save has finished.
 - An edit sends only the fields that differ from the item as the form opened.
 - No answer, or a server fault, means the change may or may not have been saved, and the message says so. Adding again after that can create a duplicate.
-- **Known limitation, unconfirmed edits:** after such a message the edit form still compares with the item as it opened. Changing a field back to that value and saving sends nothing for it and can close the form, although the server may hold the unconfirmed value; the reloaded list shows what it holds. This affects bills and documents and is planned for the final verification step of the integration (Phase E6).
+- **Known limitation, unconfirmed edits:** after such a message the edit form still compares with the item as it opened. Changing a field back to that value and saving sends nothing for it and can close the form, although the server may hold the unconfirmed value; the reloaded list shows what it holds. This affects bills, documents and subscriptions and is planned for the final verification step of the integration (Phase E6).
 - **Document numbers** are sent only in request bodies. They are not put in browser storage, addresses or the app's messages.
 - **Paying** first saves the browser's time zone to the account (`PATCH /api/auth/me`), so the server dates the payment as this computer would. The last device to pay sets that zone. If this step fails, the payment is not sent, with one exception below.
 - **Unsupported time zone:** if the server refuses the zone name (`VALIDATION_ERROR`), the payment is still sent, without a warning. The account keeps its earlier zone (`Asia/Kolkata` for a new account) and the server dates the payment in it, so the date can differ from this computer's by a day. The same applies, without the zone step, if the browser reports no zone.
 - **Zone saved, payment not made:** the two are separate requests. If the payment then fails, is refused or is never sent (for example because sign-out began), the new zone stays on the account. It is not put back.
 - **Undo** after paying reopens the bill. The server removes next month's bill only if it created it for that payment and it is unpaid and unchanged. Deleting has no Undo.
+- **Renewing** is one click. The server adds one billing cycle to the date it holds, however overdue, and creates no bill. Auto-renew is only a stored setting: nothing renews by itself.
+- **Renewing twice:** each renewal adds a cycle. After a "may or may not have been saved" message, check the date before renewing again. Renewing the same item in two tabs or devices adds two cycles.
+- **Undo** after renewing puts back the date the server had before. It is refused, with a message, if the loaded date is no longer the renewed one, if the subscription is gone, or while another change to it is being saved. The server cannot make this check, so a change made elsewhere that has not been loaded yet is overwritten. The history keeps "renewed" and adds "updated".
 - **Signing out:** once it begins, no new save is sent, and a payment still at the time zone step is not sent. Requests already on their way are cancelled when sign-out finishes, but one the server has received can still take effect.
 
-**What differs inside the app:** a notice naming what can be changed, disabled controls for everything else, the greeting name `Friend`, Quick Add offering only a bill or a document, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
+**What differs inside the app:** a notice naming what can be changed, disabled controls for everything else, the greeting name `Friend`, Quick Add offering only a bill, a document or a subscription, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
 
-**Limits:** only bills and documents can be added or changed, and some empty lists still suggest adding an item. Dates are compared with this computer's date, which can differ from the account's time zone until a payment has saved this computer's zone. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
+**Limits:** only bills, documents and subscriptions can be added or changed, and some empty lists still suggest adding an item. Dates are compared with this computer's date, which can differ from the account's time zone until a payment has saved this computer's zone. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
 
 ---
 
 ## Dates, forms and reminders
 
 - Calendar dates are `"YYYY-MM-DD"` strings. Use the helpers in `utils/helpers.js`; passing such a string to `new Date()` treats it as UTC and can show the wrong day.
-- `useToday` refreshes the Dashboard, the Documents page and the top bar's overdue reminder count at midnight and when the tab becomes visible. Add it to any other view that must update while left open.
+- `useToday` refreshes the Dashboard, the Documents and Subscriptions pages and the top bar's overdue reminder count at midnight and when the tab becomes visible. Add it to any other view that must update while left open.
 - Forms use `ItemForm` with field definitions from `utils/fields.js`. Supported types: text, number, date, time, select, textarea and checkbox.
 - Validation (`utils/validation.js`) limits amounts to ₹1 crore with up to 2 decimal places, and dates to the years 1900 to 2100.
 - Reminders come from `utils/reminders.js`. "Upcoming" starts 30 days ahead, or 60 days for documents. The Reminders page lists the 50 most recent completed ones.
@@ -437,7 +441,8 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 - [ ] Add, change and delete through the API, one module at a time
   - [x] Bills: add, edit, delete, pay and reopen
   - [x] Documents: add, edit and delete
-  - [ ] Subscriptions, tasks, appointments, snoozes and activity
+  - [x] Subscriptions: add, edit, delete, renew, undo and auto-renew
+  - [ ] Tasks, appointments, snoozes and activity
 - [ ] Optional: one-time import of existing localStorage data to the server
 
 ---
@@ -456,4 +461,4 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 | 8 | Calendar, Search, Quick Add | Done |
 | 9 | Polish | Done |
 | After 9 | Redesign, insights, safety, quality tooling | Done |
-| 10 | Backend integration | In progress: accounts, account data and changing bills and documents |
+| 10 | Backend integration | In progress: accounts, account data and changing bills, documents and subscriptions |
