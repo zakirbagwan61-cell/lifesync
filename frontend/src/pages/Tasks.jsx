@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Plus, Pencil, Trash2, Circle, CheckCircle, Clock, AlertTriangle, CalendarDays,
   CheckSquare, MapPin,
@@ -17,16 +17,24 @@ import { useConfirm } from '../context/ConfirmContext'
 import { dueStatus, formatTime } from '../utils/display'
 import useFocusItem from '../hooks/useFocusItem'
 import useReadOnly from '../hooks/useReadOnly'
+import useTaskActions from '../hooks/useTaskActions'
+import useToday from '../hooks/useToday'
+import { useAccountWrites } from '../context/AccountWrites'
+import { NEW_APPOINTMENT_KEY } from '../data/appointmentActions'
+import { NEW_TASK_KEY } from '../data/taskActions'
+import { whenSaved } from '../data/writes'
 
 const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 } // used for sorting
 
 export default function Tasks() {
   const {
-    tasks, addTask, updateTask, deleteTask, toggleTask,
-    appointments, addAppointment, updateAppointment, deleteAppointment, toggleAppointment,
+    tasks, addTask, updateTask,
+    appointments, addAppointment, updateAppointment,
   } = useApp()
   const confirm = useConfirm()
-  const { lockProps } = useReadOnly()
+  const { toggle, remove, isSaving, savingProps, isSavingItem, savingItemProps, sayFailed } = useTaskActions()
+  const apiMode = useAccountWrites() !== null
+  useToday() // re-renders at midnight, so the due badges and counts stay correct
 
   const [tab, setTab] = useState('tasks') // 'tasks' | 'appointments'
   // Each tab remembers its own status filter: 'pending' | 'completed' | 'all'
@@ -36,6 +44,9 @@ export default function Tasks() {
   const [editingItem, setEditingItem] = useState(null) // null = adding something new
 
   const isTasks = tab === 'tasks'
+  const kind = isTasks ? 'task' : 'appointment'
+  const newKey = isTasks ? NEW_TASK_KEY : NEW_APPOINTMENT_KEY
+  const { lockProps } = useReadOnly(isTasks ? 'tasks' : 'appointments')
   const statusFilter = statusFilters[tab]
   const setStatusFilter = (value) => setStatusFilters((current) => ({ ...current, [tab]: value }))
 
@@ -76,26 +87,67 @@ export default function Tasks() {
   const visible = isTasks ? visibleTasks : visibleAppointments
 
   // ----- Add / edit / delete -----
+  // A form may still be waiting when the user leaves the page: a failure is then said in a message.
+  const onPage = useRef(true)
+  useEffect(() => {
+    onPage.current = true
+    return () => {
+      onPage.current = false
+    }
+  }, [])
+
+  // In API mode a row leaves the list only once the server has answered, taking the focus with it.
+  const changing = useRef(new Map()) // id -> whether it was done when the change was asked for
+  const watch = (item) => {
+    if (apiMode) changing.current.set(item.id, item.completed)
+  }
+  useEffect(() => {
+    for (const [id, wasDone] of changing.current) {
+      const item = tasks.find((t) => t.id === id) ?? appointments.find((a) => a.id === id)
+      if (item && item.completed === wasDone) continue // nothing has changed yet
+      changing.current.delete(id)
+      if (document.querySelector(`tr[data-item-id="${CSS.escape(id)}"]`)) continue // still listed
+      if (document.activeElement !== document.body) continue
+      const heading = document.querySelector('main h1')
+      heading?.setAttribute('tabindex', '-1')
+      heading?.focus()
+    }
+  }, [tasks, appointments])
+
   const openAdd = () => {
+    if (isSaving(newKey)) return
     setEditingItem(null)
     setModalOpen(true)
   }
   const openEdit = (item) => {
+    if (isSavingItem(kind, item.id)) return
     setEditingItem(item)
     setModalOpen(true)
   }
   const closeModal = () => setModalOpen(false)
 
+  // The form stays open until the change is saved.
   const handleSubmit = (values) => {
-    if (isTasks) editingItem ? updateTask(editingItem.id, values) : addTask(values)
-    else editingItem ? updateAppointment(editingItem.id, values) : addAppointment(values)
-    closeModal()
+    const add = isTasks ? addTask : addAppointment
+    const update = isTasks ? updateTask : updateAppointment
+    const result = editingItem ? update(editingItem.id, values, editingItem) : add(values)
+    return whenSaved(result, closeModal, (outcome) => {
+      if (!onPage.current) sayFailed((editingItem ?? values).title)(outcome)
+    })
   }
 
-    const handleDelete = async (item) => {
+  const handleToggle = (item) => {
+    if (isSavingItem(kind, item.id)) return
+    watch(item)
+    toggle(kind, item)
+  }
+
+  const handleDelete = async (item) => {
+    if (isSavingItem(kind, item.id)) return
     const ok = await confirm({ title: `Delete ${isTasks ? 'task' : 'appointment'}`, message: `Delete "${item.title}"? This cannot be undone.` })
     if (!ok) return
-    isTasks ? deleteTask(item.id) : deleteAppointment(item.id)
+    watch(item)
+    remove(kind, item)
   }
 
   const noun = isTasks ? 'task' : 'appointment'
@@ -106,7 +158,7 @@ export default function Tasks() {
         title="Tasks & Appointments"
         subtitle="Plan your day with tasks, priorities and appointments."
         action={
-          <button className="btn-primary" onClick={openAdd} {...lockProps}>
+          <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(newKey)}>
             <Plus size={18} /> Add {noun}
           </button>
         }
@@ -160,7 +212,7 @@ export default function Tasks() {
           title={`No ${noun}s here`}
           message={`Add a ${noun}, or change the filters above.`}
           action={
-            <button className="btn-primary" onClick={openAdd} {...lockProps}>
+            <button className="btn-primary" onClick={openAdd} {...lockProps} {...savingProps(newKey)}>
               <Plus size={18} /> Add {noun}
             </button>
           }
@@ -180,7 +232,7 @@ export default function Tasks() {
             <tbody>
               {visible.map((item) => {
                 const date = isTasks ? item.deadline : item.date
-                const toggle = () => (isTasks ? toggleTask(item.id) : toggleAppointment(item.id))
+                const saving = savingItemProps(kind, item.id)
                 return (
                   <tr key={item.id} data-item-id={item.id}>
                     {/* Round button: click to mark done / not done */}
@@ -189,8 +241,9 @@ export default function Tasks() {
                         className={`check-btn ${item.completed ? 'done' : ''}`}
                         title={item.completed ? 'Mark as pending' : 'Mark as done'}
                         aria-label={`${item.completed ? 'Mark as pending' : 'Mark as done'}: ${item.title}`}
-                        onClick={toggle}
+                        onClick={() => handleToggle(item)}
                         {...lockProps}
+                        {...saving}
                       >
                         {item.completed ? <CheckCircle size={22} /> : <Circle size={22} />}
                       </button>
@@ -216,10 +269,10 @@ export default function Tasks() {
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button className="icon-btn" title="Edit" aria-label={`Edit ${item.title}`} onClick={() => openEdit(item)} {...lockProps}>
+                        <button className="icon-btn" title="Edit" aria-label={`Edit ${item.title}`} onClick={() => openEdit(item)} {...lockProps} {...saving}>
                           <Pencil size={18} />
                         </button>
-                        <button className="icon-btn" title="Delete" aria-label={`Delete ${item.title}`} onClick={() => handleDelete(item)} {...lockProps}>
+                        <button className="icon-btn" title="Delete" aria-label={`Delete ${item.title}`} onClick={() => handleDelete(item)} {...lockProps} {...saving}>
                           <Trash2 size={18} />
                         </button>
                       </div>

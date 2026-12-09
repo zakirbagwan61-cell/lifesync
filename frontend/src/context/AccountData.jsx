@@ -13,10 +13,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { DataUnavailable, LoadingData } from '../components/auth/SessionStatus'
+import { createAppointmentActions } from '../data/appointmentActions'
 import { createBillActions } from '../data/billActions'
 import { createDocumentActions } from '../data/documentActions'
 import { loadAccountData } from '../data/loadAccountData'
 import { createSubscriptionActions } from '../data/subscriptionActions'
+import { createTaskActions } from '../data/taskActions'
 import { WRITABLE_MODULES } from '../data/writableModules'
 import { IGNORED, changedFields, describeFailure, describeNotSent, failed } from '../data/writes'
 import { AccountWritesContext } from './AccountWrites'
@@ -26,14 +28,12 @@ const REFRESH_AFTER_MS = 60_000
 const ignore = () => {}
 
 // The same actions as the LocalStorage data layer. These do nothing yet: each integration step
-// replaces its own (data/billActions.js, data/documentActions.js, data/subscriptionActions.js), and
-// until then the controls that call them are disabled.
+// replaces its own (the data/*Actions.js files), and until then the controls that call them are
+// disabled.
 const ACTIONS = Object.freeze(
   Object.fromEntries(
     [
       'setUserName',
-      'addTask', 'updateTask', 'deleteTask', 'toggleTask',
-      'addAppointment', 'updateAppointment', 'deleteAppointment', 'toggleAppointment',
       'clearActivity', 'snoozeReminder', 'unsnoozeReminder',
       'resetAllData',
     ].map((name) => [name, ignore])
@@ -209,6 +209,15 @@ export default function AccountData({ children }) {
     [write, edit]
   )
 
+  const taskActions = useMemo(
+    () => createTaskActions({ api, write, edit, isPending: (key) => pending.current.has(key) }),
+    [api, write, edit]
+  )
+  const appointmentActions = useMemo(
+    () => createAppointmentActions({ write, edit, isPending: (key) => pending.current.has(key) }),
+    [write, edit]
+  )
+
   // ----- Refresh -----
   // Only while data is on screen: after a failed first load there is Retry, which never waits.
   const ready = state.status === 'ready'
@@ -242,6 +251,8 @@ export default function AccountData({ children }) {
         ...billActions,
         ...documentActions,
         ...subscriptionActions,
+        ...taskActions,
+        ...appointmentActions,
       })}
     </AccountWritesContext.Provider>
   )

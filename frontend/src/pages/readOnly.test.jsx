@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// In API mode only bills and documents can be changed: every other control that changes data is shown but
-// disabled. LocalStorage mode must have none of this. What the usable controls do is in
-// billWrites.test.jsx and documentWrites.test.jsx.
+// In API mode reminder snoozes and the activity history cannot be changed: their controls are shown but
+// disabled. LocalStorage mode must have none of this. What the usable controls do is in the
+// *Writes.test.jsx files beside this one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -15,7 +15,7 @@ import { ConfirmProvider } from '../context/ConfirmContext'
 import { ToastProvider } from '../context/ToastContext'
 import { READ_ONLY_HINT } from '../hooks/useReadOnly'
 import useReminderActions from '../hooks/useReminderActions'
-import { bills, documents, seedStorage, storageFixture, subscriptions } from '../test/fixtures'
+import { appointments, bills, documents, seedStorage, storageFixture, subscriptions, tasks } from '../test/fixtures'
 import { apiAnswers, dataFetch, emptyAnswers, ok } from '../test/apiFixtures'
 import { freezeToday, renderApp } from '../test/render'
 
@@ -104,39 +104,42 @@ const PLACES = [
   {
     place: 'Tasks',
     route: '/tasks',
-    controls: ['Add task', 'Mark as done: Buy groceries', 'Edit Buy groceries', 'Delete Buy groceries'],
+    controls: [],
+    usable: ['Add task', 'Mark as done: Buy groceries', 'Edit Buy groceries', 'Delete Buy groceries'],
   },
   {
     place: 'Completed tasks',
     route: '/tasks?focus=t-done',
-    controls: ['Mark as pending: Book flight tickets', 'Edit Book flight tickets', 'Delete Book flight tickets'],
+    controls: [],
+    usable: ['Mark as pending: Book flight tickets', 'Edit Book flight tickets', 'Delete Book flight tickets'],
   },
   {
     place: 'Appointments',
     route: '/tasks',
     tab: /Appointments/,
-    controls: ['Add appointment', 'Mark as done: Team meeting', 'Edit Team meeting', 'Delete Team meeting'],
+    controls: [],
+    usable: ['Add appointment', 'Mark as done: Team meeting', 'Edit Team meeting', 'Delete Team meeting'],
   },
   { place: 'Activity', route: '/activity', controls: ['Clear history'] },
   {
     place: 'Reminders, upcoming',
     route: '/reminders',
-    controls: ['Mark done', 'Snooze duration for House rent'],
-    usable: ['Mark paid', 'Mark renewed'],
+    controls: ['Snooze duration for House rent'],
+    usable: ['Mark done', 'Mark paid', 'Mark renewed'],
   },
   {
     place: 'Reminders, overdue',
     route: '/reminders',
     tab: /^Overdue/,
-    controls: ['Mark done', 'Snooze duration for Mobile recharge'],
-    usable: ['Mark paid'],
+    controls: ['Snooze duration for Mobile recharge'],
+    usable: ['Mark done', 'Mark paid'],
   },
   { place: 'Reminders, snoozed', route: '/reminders', tab: /^Snoozed/, controls: ['Unsnooze'] },
   {
     place: 'Dashboard',
     route: '/',
-    controls: ['Mark done: Buy groceries', 'Snooze duration for Team meeting'],
-    usable: ['Mark paid: Electricity bill'],
+    controls: ['Snooze duration for Team meeting'],
+    usable: ['Mark done: Buy groceries', 'Mark paid: Electricity bill'],
   },
 ]
 
@@ -151,8 +154,8 @@ const SAFE_NAMES = [
   /^Show (\d+ more|fewer)$/,
 ]
 
-// The controls API mode leaves usable: Quick Add and everything that changes a bill, a document or a
-// subscription.
+// The controls API mode leaves usable: Quick Add and everything that changes a bill, a document, a
+// subscription, a task or an appointment.
 const USABLE = new Set([
   'Quick Add',
   'Add bill',
@@ -174,6 +177,16 @@ const USABLE = new Set([
     `Mark renewed: ${name}`,
     `Edit ${name}`,
     `Delete ${name}`,
+  ]),
+  'Add task',
+  'Add appointment',
+  'Mark done',
+  ...[...tasks, ...appointments].flatMap(({ title }) => [
+    `Mark as done: ${title}`,
+    `Mark as pending: ${title}`,
+    `Mark done: ${title}`,
+    `Edit ${title}`,
+    `Delete ${title}`,
   ]),
 ])
 
@@ -261,22 +274,14 @@ describe('API mode', () => {
   })
 
   it.each([
+    ['/bills', undefined, 'Add bill'],
+    ['/documents', undefined, 'Add document'],
+    ['/subscriptions', undefined, 'Add subscription'],
     ['/tasks', undefined, 'Add task'],
     ['/tasks', /Appointments/, 'Add appointment'],
-  ])('disables both Add buttons of an empty %s page (%s)', async (route, tab, name) => {
+  ])('offers both Add buttons of an empty %s page (%s)', async (route, tab, name) => {
     const { user } = await renderApiApp(route, { answers: emptyAnswers() })
     await openTab(user, tab)
-    const buttons = controlsNamed(name)
-    expect(buttons).toHaveLength(2)
-    for (const button of buttons) expect(button).toBeDisabled()
-  })
-
-  it.each([
-    ['/bills', 'Add bill'],
-    ['/documents', 'Add document'],
-    ['/subscriptions', 'Add subscription'],
-  ])('offers both Add buttons of an empty %s page', async (route, name) => {
-    await renderApiApp(route, { answers: emptyAnswers() })
     const buttons = controlsNamed(name)
     expect(buttons).toHaveLength(2)
     for (const button of buttons) expect(button).toBeEnabled()
@@ -308,7 +313,7 @@ describe('API mode', () => {
     </MemoryRouter>
   )
 
-  it('offers only a bill, a document or a subscription in Quick Add', async () => {
+  it('offers all five types in Quick Add', async () => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
     render(
       <>
@@ -318,16 +323,12 @@ describe('API mode', () => {
       { wrapper: signedInWrapper }
     )
     await screen.findByText('loaded')
-    expect(screen.getByRole('button', { name: 'Bill' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Document' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Subscription' })).toBeEnabled()
-    for (const name of ['Task', 'Appointment']) {
-      expect(screen.getByRole('button', { name })).toBeDisabled()
-      expect(screen.getByRole('button', { name })).toHaveAttribute('title', READ_ONLY_HINT)
+    for (const name of ['Bill', 'Task', 'Appointment', 'Subscription', 'Document']) {
+      expect(screen.getByRole('button', { name })).toBeEnabled()
     }
   })
 
-  it('ignores the shared reminder actions even when they are called directly', async () => {
+  it('ignores a snooze even when it is called directly', async () => {
     seedStorage(storageFixture())
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
     const { result } = renderHook(() => useReminderActions(), { wrapper: signedInWrapper })
@@ -338,7 +339,6 @@ describe('API mode', () => {
       ['appointment', 'a-team'],
     ]) {
       const reminder = { id: `${kind}-${sourceId}`, kind, sourceId, title: kind }
-      result.current.markDone(reminder)
       result.current.snooze(reminder, 1)
     }
     result.current.snooze({ id: 'bill-b-power', kind: 'bill', sourceId: 'b-power', title: 'bill' }, 1)

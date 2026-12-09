@@ -18,6 +18,14 @@ export function changedFields(before, values) {
 const UNCONFIRMED =
   'The server did not confirm this change, so it may or may not have been saved. Check before trying again.'
 
+// Finishing or reopening what is already so: nothing was lost, so it is not called a failure to save.
+const ALREADY_SO = {
+  TASK_ALREADY_COMPLETED: 'Nothing changed. It was already marked as done.',
+  APPOINTMENT_ALREADY_COMPLETED: 'Nothing changed. It was already marked as done.',
+  TASK_NOT_COMPLETED: 'Nothing changed. It was already pending.',
+  APPOINTMENT_NOT_COMPLETED: 'Nothing changed. It was already pending.',
+}
+
 // What a failed request means. The messages are the app's own: the server's are not quoted, except for
 // field errors, which the form shows beside the field.
 //   outcome: 'refused'  the change was not saved
@@ -40,6 +48,7 @@ export function describeFailure({ status = 0, code, fields, retryAfter } = {}) {
   if (code === 'SUBSCRIPTION_RENEWAL_LIMIT') {
     return refused('Not saved. A subscription cannot be renewed past the year 2100.', { reload: true })
   }
+  if (ALREADY_SO[code]) return refused(ALREADY_SO[code], { reload: true })
   if (status === 404) return refused('Not saved. That item no longer exists.', { reload: true })
   if (status === 409) return refused('Not saved. The item may have been changed elsewhere.', { reload: true })
   return refused('Not saved. The server did not accept this change.')

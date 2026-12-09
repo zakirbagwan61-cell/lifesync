@@ -51,6 +51,15 @@ describe('describeFailure', () => {
     expect(failure.message).toMatch(message)
   })
 
+  it.each([
+    ['TASK_ALREADY_COMPLETED', 'Nothing changed. It was already marked as done.'],
+    ['APPOINTMENT_ALREADY_COMPLETED', 'Nothing changed. It was already marked as done.'],
+    ['TASK_NOT_COMPLETED', 'Nothing changed. It was already pending.'],
+    ['APPOINTMENT_NOT_COMPLETED', 'Nothing changed. It was already pending.'],
+  ])('says %s changed nothing, and reloads', (code, message) => {
+    expect(describeFailure({ status: 409, code })).toMatchObject({ outcome: 'refused', reload: true, message })
+  })
+
   it('passes on field errors, but never the server message', () => {
     const fields = { title: 'Bill name is required' }
     const failure = describeFailure({ status: 400, code: 'VALIDATION_ERROR', message: 'SERVER TEXT', fields })
