@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Plus, Pencil, Trash2, Circle, CheckCircle, Clock, AlertTriangle, CalendarDays,
   CheckSquare, MapPin,
@@ -49,6 +50,24 @@ export default function Tasks() {
   const { lockProps } = useReadOnly(isTasks ? 'tasks' : 'appointments')
   const statusFilter = statusFilters[tab]
   const setStatusFilter = (value) => setStatusFilters((current) => ({ ...current, [tab]: value }))
+
+  // Opened from Quick Add ("/tasks?tab=appointments"): show the Appointments tab. A link that also has
+  // ?focus is left to useFocusItem. The parameter is removed, so a refresh opens the default tab.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const hasFocus = searchParams.has('focus')
+  useEffect(() => {
+    if (!tabParam || hasFocus) return
+    if (tabParam === 'appointments') setTab('appointments')
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('tab')
+        return next
+      },
+      { replace: true }
+    )
+  }, [tabParam, hasFocus, setSearchParams])
 
   // Opened from a link such as Search ("/tasks?focus=<id>"): open the right tab, show every status, highlight the row.
   useFocusItem((id, tabParam) => {

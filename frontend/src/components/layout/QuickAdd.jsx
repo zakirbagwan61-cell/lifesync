@@ -17,7 +17,7 @@ import {
 const TYPES = [
   { key: 'bill', module: 'bills', label: 'Bill', path: '/bills', fields: billFields, defaults: () => ({ dueDate: todayString() }) },
   { key: 'task', module: 'tasks', label: 'Task', path: '/tasks', fields: taskFields, defaults: () => ({ deadline: todayString() }) },
-  { key: 'appointment', module: 'appointments', label: 'Appointment', path: '/tasks', fields: appointmentFields, defaults: () => ({ date: todayString() }) },
+  { key: 'appointment', module: 'appointments', label: 'Appointment', path: '/tasks?tab=appointments', fields: appointmentFields, defaults: () => ({ date: todayString() }) },
   { key: 'subscription', module: 'subscriptions', label: 'Subscription', path: '/subscriptions', fields: subscriptionFields, defaults: () => ({ nextRenewal: todayString() }) },
   { key: 'document', module: 'documents', label: 'Document', path: '/documents', fields: documentFields, defaults: () => ({}) },
 ]

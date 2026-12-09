@@ -15,6 +15,15 @@ export function changedFields(before, values) {
   return Object.fromEntries(Object.entries(values).filter(([name, value]) => value !== before[name]))
 }
 
+// What an edit sends, given fields an earlier edit of the same item left unconfirmed (`remembered`, a
+// set of field names). The server may hold such a value although the form's `before` does not show
+// it, so these are sent again even when they equal `before`.
+export function fieldsToSend(before, values, remembered) {
+  const body = changedFields(before, values)
+  if (remembered) for (const name of remembered) if (name in values) body[name] = values[name]
+  return body
+}
+
 const UNCONFIRMED =
   'The server did not confirm this change, so it may or may not have been saved. Check before trying again.'
 

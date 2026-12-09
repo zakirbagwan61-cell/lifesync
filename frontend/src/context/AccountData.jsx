@@ -22,7 +22,7 @@ import { createReminderActions } from '../data/reminderActions'
 import { createSubscriptionActions } from '../data/subscriptionActions'
 import { createTaskActions } from '../data/taskActions'
 import { WRITABLE_MODULES } from '../data/writableModules'
-import { IGNORED, changedFields, describeFailure, describeNotSent, failed } from '../data/writes'
+import { IGNORED, describeFailure, fieldsToSend, describeNotSent, failed } from '../data/writes'
 import { AccountWritesContext } from './AccountWrites'
 
 const REFRESH_AFTER_MS = 60_000
@@ -42,7 +42,7 @@ const ACTIONS = Object.freeze(
 )
 
 export default function AccountData({ children }) {
-  const { api, isLeaving } = useAuth()
+  const { api, isLeaving, user } = useAuth()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ status: 'loading' })
   // When the last load finished, successful or not. The data on screen is never newer than this, so
@@ -109,6 +109,10 @@ export default function AccountData({ children }) {
   // ----- Saving -----
   // The changes on their way: key -> AbortController.
   const pending = useRef(new Map())
+  // Fields of an item whose edit was not confirmed: key -> Set of field names. They are sent again by
+  // the item's next edit, and forgotten once an edit of it is confirmed. Kept in memory only, so
+  // signing out or switching accounts (which removes this component) forgets them.
+  const unconfirmed = useRef(new Map())
   const [savingKeys, setSavingKeys] = useState(() => new Set())
   const mounted = useRef(false)
 
@@ -117,16 +121,18 @@ export default function AccountData({ children }) {
   useEffect(() => {
     mounted.current = true
     const requests = pending.current
+    const remembered = unconfirmed.current
     return () => {
       mounted.current = false
       for (const controller of requests.values()) controller.abort()
       requests.clear()
+      remembered.clear()
       loading.current?.controller.abort()
     }
   }, [])
 
   const write = useCallback(
-    async ({ module, key, method, path, body, prepare }) => {
+    async ({ module, key, method, path, body, prepare, onFailure }) => {
       // Nothing is saved once sign-out has begun, although this stays on screen until it is done.
       if (!mounted.current || isLeaving() || pending.current.has(key)) return IGNORED
       if (!WRITABLE_MODULES.includes(module)) return failed('Not saved. This cannot be changed yet.')
@@ -159,6 +165,7 @@ export default function AccountData({ children }) {
           // A refused token has already ended the session (AuthContext).
           if (error.status === 401 && error.code === 'UNAUTHORIZED') return IGNORED
           failure = describeFailure(error)
+          onFailure?.(failure)
         }
         if (!mounted.current) return IGNORED
 
@@ -183,11 +190,19 @@ export default function AccountData({ children }) {
     [api, isLeaving, reload, setStale]
   )
 
+
   const edit = useCallback(
     ({ module, key, path, before, values }) => {
-      const body = changedFields(before, values)
+      const body = fieldsToSend(before, values, unconfirmed.current.get(key))
       if (Object.keys(body).length === 0) return Promise.resolve({ status: 'saved', unchanged: true, stale: false })
-      return write({ module, key, method: 'PATCH', path, body })
+      const onFailure = (failure) => {
+        if (failure.outcome !== 'unknown') return
+        unconfirmed.current.set(key, new Set([...(unconfirmed.current.get(key) ?? []), ...Object.keys(body)]))
+      }
+      return write({ module, key, method: 'PATCH', path, body, onFailure }).then((outcome) => {
+        if (outcome.status === 'saved') unconfirmed.current.delete(key)
+        return outcome
+      })
     },
     [write]
   )
@@ -250,9 +265,9 @@ export default function AccountData({ children }) {
   if (state.status === 'failed') return <DataUnavailable error={state.error} onRetry={retry} />
   return (
     <AccountWritesContext.Provider value={writes}>
-      {/* The name is fixed: the one saved in this browser may belong to someone else. */}
+      {/* The name is the account's: the one saved in this browser may belong to someone else. */}
       {children({
-        userName: 'Friend',
+        userName: user?.name ?? 'Friend',
         ...state.data,
         ...ACTIONS,
         ...billActions,

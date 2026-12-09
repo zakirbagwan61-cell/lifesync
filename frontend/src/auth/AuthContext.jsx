@@ -143,6 +143,22 @@ export function AuthProvider({ children, clientOptions, sessionStore }) {
     endSession(notice, { forgetPage: true })
   }, [api, endSession])
 
+  // Saves a new account name (PATCH /api/auth/me) and shows the one the server answers with. Rejects
+  // with the request's error, so the caller can say whether the change may have been saved. Nothing
+  // changes if the session ended meanwhile: the answer then belongs to no one.
+  const updateName = useCallback(
+    async (name) => {
+      if (leaving.current || !store.read()) return null
+      const token = store.read().token
+      const user = (await api.patch('/auth/me', { body: { name: name.trim() } }))?.user
+      if (!isUser(user)) throw unreadable()
+      if (leaving.current || store.read()?.token !== token) return null
+      setState((prev) => (prev.status === 'signedIn' ? { ...prev, user } : prev))
+      return user
+    },
+    [api, store]
+  )
+
   const retry = useCallback(() => setState((prev) => ({ ...prev, status: 'checking' })), [])
 
   // True from the moment sign-out begins, and once the session has ended for any reason. Unlike
@@ -150,8 +166,8 @@ export function AuthProvider({ children, clientOptions, sessionStore }) {
   const isLeaving = useCallback(() => leaving.current || !store.read(), [store])
 
   const value = useMemo(
-    () => ({ ...state, signingOut, api, login, register, logout, retry, isLeaving }),
-    [state, signingOut, api, login, register, logout, retry, isLeaving]
+    () => ({ ...state, signingOut, api, login, register, logout, updateName, retry, isLeaving }),
+    [state, signingOut, api, login, register, logout, updateName, retry, isLeaving]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

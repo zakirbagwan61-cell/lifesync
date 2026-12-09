@@ -158,6 +158,7 @@ const SAFE_NAMES = [
 // subscription, a task, an appointment, a reminder snooze or the activity history.
 const USABLE = new Set([
   'Quick Add',
+  'Edit name',
   'Unsnooze',
   'Clear history',
   ...[...bills, ...tasks, ...appointments].map(({ title }) => `Snooze duration for ${title}`),

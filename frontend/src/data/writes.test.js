@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { changedFields, describeFailure, failed, whenSaved } from './writes'
+import { changedFields, describeFailure, failed, fieldsToSend, whenSaved } from './writes'
 
 describe('changedFields', () => {
   const before = { id: 'b1', title: 'Rent', amount: 15000, recurring: true, notes: '' }
@@ -90,5 +90,23 @@ describe('whenSaved', () => {
     await expect(result).resolves.toBe(outcome)
     expect(onSaved).toHaveBeenCalledTimes(savedTimes)
     expect(onFailed).toHaveBeenCalledTimes(failedTimes)
+  })
+})
+
+describe('fieldsToSend', () => {
+  const before = { title: 'Rent', amount: 100 }
+
+  it('is the changed fields when nothing is remembered', () => {
+    expect(fieldsToSend(before, { title: 'Rent', amount: 200 })).toEqual({ amount: 200 })
+    expect(fieldsToSend(before, { ...before }, new Set())).toEqual({})
+  })
+
+  it('adds remembered fields even when they equal what the form opened with', () => {
+    expect(fieldsToSend(before, { ...before }, new Set(['amount']))).toEqual({ amount: 100 })
+    expect(fieldsToSend(before, { title: 'Rent 2', amount: 100 }, new Set(['amount']))).toEqual({ title: 'Rent 2', amount: 100 })
+  })
+
+  it('ignores a remembered field the form no longer has', () => {
+    expect(fieldsToSend(before, { title: 'Rent' }, new Set(['amount']))).toEqual({})
   })
 })

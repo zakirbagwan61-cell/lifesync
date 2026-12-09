@@ -1,7 +1,7 @@
 # LifeSync Frontend: Developer Guide
 
 **Stack:** React 18 + Vite 8, JavaScript, plain CSS, React Router 7, Lucide React, Hooks + Context API.
-**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills, documents, subscriptions, tasks, appointments, reminder snoozes and the activity history can be changed there; your name and Reset demo data cannot yet.
+**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills, documents, subscriptions, tasks, appointments, reminder snoozes and the activity history can be changed there. You can also change your name; Reset demo data is local mode only.
 
 For a feature overview, see the [project README](../README.md).
 
@@ -155,14 +155,14 @@ Each hook throws an error when used outside its provider, except `useAuth()`, wh
 | Reminders | `snoozes` | `snoozeReminder`, `unsnoozeReminder` |
 | Reset | | `resetAllData` |
 
-In API mode `useApp()` has the same names, but `AccountData` supplies them: the data comes from the account, `userName` is always `Friend` and only the bill and document actions send anything; the others do nothing yet.
+In API mode `useApp()` has the same names, but `AccountData` supplies them: the data comes from the account, `userName` is the account name (`Friend` only before it is known), and every action of the seven writable modules sends its change. Only `setUserName` and `resetAllData` do nothing, because the name is changed through `AuthContext.updateName` (the sidebar's Edit name) and server data is never reset.
 
 Behaviour worth knowing (local mode):
 
 - Paying a recurring bill creates next month's bill. Reopening it removes that copy only if it is unchanged.
 - The activity log keeps the newest 200 entries.
 - Snoozes that have ended, or whose item was deleted, are removed automatically.
-- `userName` defaults to `Friend`. There is currently no screen for changing it.
+- `userName` defaults to `Friend`. In LocalStorage mode there is still no screen for changing it.
 
 ---
 
@@ -250,7 +250,7 @@ When changing a saved data shape, keep existing users' data readable. There is n
 - While a bill, document, subscription, task, appointment or reminder is being saved, its controls wait (Clear history waits for itself), so two changes to it cannot overlap. Different items can be saved at the same time. A form stays open until the server accepts it, and shows the server's field errors. Quick Add cannot switch type until its save has finished.
 - An edit sends only the fields that differ from the item as the form opened.
 - No answer, or a server fault, means the change may or may not have been saved, and the message says so. Adding again after that can create a duplicate.
-- **Known limitation, unconfirmed edits:** after such a message the edit form still compares with the item as it opened. Changing a field back to that value and saving sends nothing for it and can close the form, although the server may hold the unconfirmed value; the reloaded list shows what it holds. This affects bills, documents, subscriptions, tasks and appointments and is planned for the final verification step of the integration (Phase E6).
+- **Unconfirmed edits (Phase E6):** after a "may or may not have been saved" message, the fields that edit sent are remembered for that item and sent again by its next edit, even if they match what the form opened with, so changing a field back and saving reaches the server. The memory is cleared when an edit of that item is confirmed, and on sign-out or when the account changes. A refused edit does not clear or create it. It lives in `AccountData` (`edit()`, `fieldsToSend` in `data/writes.js`) and covers bills, documents, subscriptions, tasks and appointments.
 - **Document numbers** are sent only in request bodies. They are not put in browser storage, addresses or the app's messages.
 - **Paying** first saves the browser's time zone to the account (`PATCH /api/auth/me`), so the server dates the payment as this computer would. The last device to pay sets that zone. If this step fails, the payment is not sent, with one exception below.
 - **Unsupported time zone:** if the server refuses the zone name (`VALIDATION_ERROR`), the payment is still sent, without a warning. The account keeps its earlier zone (`Asia/Kolkata` for a new account) and the server dates the payment in it, so the date can differ from this computer's by a day. The same applies, without the zone step, if the browser reports no zone.
@@ -268,9 +268,13 @@ When changing a saved data shape, keep existing users' data readable. There is n
 - **Request limit:** a save sends the change and then loads all seven lists again (8 requests, 9 when a task is completed), against the server's 300 requests a minute. Completing about 30 tasks within a minute can reach it; changes then lock until Retry works.
 - **Signing out:** once it begins, no new save is sent, and a payment or task completion still at the time zone step is not sent. Requests already on their way are cancelled when sign-out finishes, but one the server has received can still take effect.
 
-**What differs inside the app:** a notice naming what can be changed, disabled controls for everything else, the greeting name `Friend`, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
+**What differs inside the app:** a notice naming what can be changed, disabled controls for everything else, the account name in the greeting, the account name with Edit name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
 
-**Limits:** your name and Reset demo data cannot be changed in API mode (Phase E6); the notice says so. Dates are compared with this computer's date, which can differ from the account's time zone until a payment, a task completion or a snooze has saved this computer's zone. Quick Add for an appointment opens the Tasks tab rather than Appointments (to be looked at in Phase E6). The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
+**Changing your name (Phase E6):** Edit name in the sidebar opens a form that sends `PATCH /api/auth/me` with the trimmed name. It stays open until the server answers, shows the server's field errors, and says the name may or may not have been saved after no answer or a server fault. On success the sidebar and the Dashboard greeting show the name the server returns. It is API mode only and never touches browser storage. **Reset demo data** is not offered, and nothing resets or deletes server data.
+
+**Quick Add** for an appointment opens `/tasks?tab=appointments`, which shows the Appointments tab (the parameter is then removed; Tasks stays the default, and `?focus` links are unchanged).
+
+**Limits:** dates are compared with this computer's date, which can differ from the account's time zone until a payment, a task completion or a snooze has saved this computer's zone. The one-time import of browser-saved data to the account is not implemented; saved browser data is neither shown nor changed in API mode. The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
 
 ---
 
@@ -444,17 +448,18 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 - [x] Upgrades to Vite 8, Vitest 4 and React Router 7
 - [x] Line-ending and editor settings, and GitHub Actions CI
 
-### Phase 10: Backend integration (in progress)
+### Phase 10: Backend integration (done, apart from the optional import)
 - [x] `src/api/` client (fetch wrapper with auth token), development proxy and data-source switch
 - [x] Login and Register pages, protected routes, auth context
 - [x] API mode reads the account's data, read-only, with loading, error and refresh handling
-- [ ] Add, change and delete through the API, one module at a time
+- [x] Add, change and delete through the API, one module at a time
   - [x] Bills: add, edit, delete, pay and reopen
   - [x] Documents: add, edit and delete
   - [x] Subscriptions: add, edit, delete, renew, undo and auto-renew
   - [x] Tasks and appointments: add, edit, delete, complete and reopen
   - [x] Reminder snooze and unsnooze, and Clear history
-- [ ] Optional: one-time import of existing localStorage data to the server
+  - [x] Phase E6: account name editing, unconfirmed-edit fix, Quick Add appointments, final verification
+- [ ] Optional, deferred: one-time import of existing localStorage data to the server
 
 ---
 
@@ -472,4 +477,4 @@ The checklists below summarise each phase. Some wording has been corrected to ma
 | 8 | Calendar, Search, Quick Add | Done |
 | 9 | Polish | Done |
 | After 9 | Redesign, insights, safety, quality tooling | Done |
-| 10 | Backend integration | In progress: accounts, account data and changing bills, documents, subscriptions, tasks and appointments |
+| 10 | Backend integration | Done, apart from the optional import of browser-saved data (deferred): accounts, account data, all seven writable modules and name editing |

@@ -246,3 +246,51 @@ describe('Quick Add', () => {
     })
   })
 })
+
+describe('Quick Add: where a new item opens', () => {
+  const addAppointment = async () => {
+    const dialog = await openQuickAdd()
+    await chooseType(dialog, 'Appointment')
+    await user.type(field(dialog, /appointment/i), 'Dentist visit')
+    await user.type(field(dialog, /time/i), '10:30')
+    await user.click(within(dialog).getByRole('button', { name: 'Add appointment' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+  const selected = () => screen.getByRole('tab', { selected: true })
+
+  it('opens the Appointments tab after adding an appointment', async () => {
+    renderApp('/')
+    await addAppointment()
+    await waitFor(() => expect(selected()).toHaveTextContent(/Appointments/))
+    expect(await screen.findByText('Dentist visit')).toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tasks$/) // the parameter is used up
+  })
+
+  it('opens the Appointments tab when already on the Tasks page', async () => {
+    renderApp('/tasks')
+    expect(selected()).toHaveTextContent(/Tasks/)
+    await addAppointment()
+    await waitFor(() => expect(selected()).toHaveTextContent(/Appointments/))
+  })
+
+  it('keeps Tasks as the default tab, also after adding a task', async () => {
+    renderApp('/tasks')
+    expect(selected()).toHaveTextContent(/^Tasks/)
+    const dialog = await openQuickAdd()
+    await chooseType(dialog, 'Task')
+    await user.type(field(dialog, /task/i), 'Book flights')
+    await user.selectOptions(field(dialog, /priority/i), 'High')
+    await user.click(within(dialog).getByRole('button', { name: 'Add task' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(selected()).toHaveTextContent(/^Tasks/)
+  })
+
+  it('shows Appointments for /tasks?tab=appointments, and ignores an unknown tab', async () => {
+    const view = renderApp('/tasks?tab=appointments')
+    expect(selected()).toHaveTextContent(/Appointments/)
+    view.unmount()
+    renderApp('/tasks?tab=nonsense')
+    expect(selected()).toHaveTextContent(/^Tasks/)
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tasks$/)
+  })
+})

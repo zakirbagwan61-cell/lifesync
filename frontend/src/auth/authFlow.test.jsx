@@ -149,7 +149,7 @@ describe('API mode, signed out', () => {
     await waitFor(() => expect(sent(fetch, '/api/health')).toHaveLength(1))
     expect(screen.queryByText(/temporary memory storage/i)).not.toBeInTheDocument()
     await signIn(user)
-    expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
+    expect(await heading(/good .*, Backend Ravi/i)).toBeInTheDocument()
   })
 
   it('checks the fields before sending anything, and focuses the first problem', async () => {
@@ -174,12 +174,11 @@ describe('signing in', () => {
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).not.toBeInTheDocument()
   })
 
-  it('greets with a fixed name and leaves the saved data as it was', async () => {
+  it('greets with the account name and leaves the saved data as it was', async () => {
     const before = everythingSaved()
     const { user } = start('/login')
     await signIn(user)
-    expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /Backend Ravi/ })).not.toBeInTheDocument()
+    expect(await heading(/good .*, Backend Ravi/i)).toBeInTheDocument()
     expect(at()).toBe('/')
     expect(everythingSaved()).toEqual(before)
     expect(JSON.stringify(everythingSaved())).not.toContain(SESSION.token)

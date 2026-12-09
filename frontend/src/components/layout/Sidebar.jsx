@@ -11,7 +11,10 @@ import {
   Sparkles,
   RotateCcw,
   LogOut,
+  Pencil,
 } from 'lucide-react'
+import { useState } from 'react'
+import EditNameModal from './EditNameModal'
 import { useApp } from '../../context/AppContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useAuth } from '../../auth/AuthContext'
@@ -50,6 +53,7 @@ export default function Sidebar({ isOpen, onClose }) {
   const { resetAllData } = useApp()
   const confirm = useConfirm()
   const auth = useAuth() // null in LocalStorage mode
+  const [editingName, setEditingName] = useState(false)
 
   const handleReset = async () => {
     const ok = await confirm({
@@ -103,6 +107,10 @@ export default function Sidebar({ isOpen, onClose }) {
               <p className="sidebar-account">
                 Signed in as <strong>{auth.user.name}</strong>
               </p>
+              <button onClick={() => setEditingName(true)} disabled={auth.signingOut}>
+                <Pencil size={18} />
+                Edit name
+              </button>
               <button onClick={() => confirmSignOut(confirm, auth.logout, onClose)} disabled={auth.signingOut}>
                 <LogOut size={18} />
                 {auth.signingOut ? 'Signing out…' : 'Sign out'}
@@ -116,6 +124,7 @@ export default function Sidebar({ isOpen, onClose }) {
           )}
         </div>
       </aside>
+      {auth && <EditNameModal isOpen={editingName} onClose={() => setEditingName(false)} />}
 
       {/* Dark backdrop behind the drawer on mobile; tap it to close */}
       <div className={`overlay ${isOpen ? 'show' : ''}`} role="presentation" onClick={onClose} />

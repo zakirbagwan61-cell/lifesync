@@ -86,10 +86,10 @@ afterEach(() => {
 })
 
 describe('showing the account', () => {
-  it('shows the account data with a fixed greeting name, after the session check', async () => {
+  it('shows the account data, greeting the account by name, after the session check', async () => {
     start('/')
     expect(screen.getByRole('heading', { level: 1, name: 'Signing you in' })).toBeInTheDocument()
-    expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
+    expect(await heading(/good .*, Asha Account/i)).toBeInTheDocument()
     expect(screen.queryByText(/Browser Name/)).not.toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent('You can change: Bills, Documents, Subscriptions, Tasks, Appointments, Reminder snoozes, Activity history.')
   })

@@ -192,3 +192,44 @@ describe('signing in and out', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('changing the account name', () => {
+  const signedIn = async (...replies) => {
+    save()
+    const view = setup(me, ...replies)
+    await until(view.result, 'signedIn')
+    return view
+  }
+
+  it('sends the trimmed name and shows the one the server answers with', async () => {
+    const { result, fetch } = await signedIn(() => ok({ user: { ...USER, name: 'Asha K' } }))
+    await act(() => result.current.updateName('  Asha K  '))
+    expect(fetch.mock.calls[1][1].method).toBe('PATCH')
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ name: 'Asha K' })
+    expect(result.current.user.name).toBe('Asha K')
+  })
+
+  it('keeps the name and rejects when the change fails', async () => {
+    const { result } = await signedIn(() => refused(400, 'VALIDATION_ERROR'))
+    await act(async () => {
+      await expect(result.current.updateName('x')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+    })
+    expect(result.current.user.name).toBe(USER.name)
+  })
+
+  it('refuses an answer without a user', async () => {
+    const { result } = await signedIn(() => ok({}))
+    await act(async () => {
+      await expect(result.current.updateName('x')).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+    })
+    expect(result.current.user.name).toBe(USER.name)
+  })
+
+  it('sends nothing once the session has ended', async () => {
+    const { result, fetch } = await signedIn(() => ok({ message: 'Signed out' }))
+    await act(() => result.current.logout())
+    fetch.mockClear()
+    await expect(result.current.updateName('x')).resolves.toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

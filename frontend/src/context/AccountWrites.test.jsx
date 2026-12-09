@@ -41,7 +41,7 @@ function held() {
   return { reply, release: (response) => act(async () => release(response)) }
 }
 
-const PATHS = ['/api/bills/b-rent', '/api/bills/b-rent/pay', '/api/bills/b-power/pay']
+const PATHS = ['/api/bills/b-rent', '/api/bills/b-power', '/api/bills/b-rent/pay', '/api/bills/b-power/pay']
 
 // `server` holds the replies, so a test can change them after the app has loaded.
 function makeServer() {
@@ -66,7 +66,12 @@ function makeServer() {
 
 let seen // what the probe last saw: { writes, bills, other }
 function Probe() {
-  seen = { writes: useAccountWrites(), bills: useReadOnly('bills'), other: useReadOnly('snoozes') }
+  seen = {
+    writes: useAccountWrites(),
+    bills: useReadOnly('bills'),
+    other: useReadOnly('snoozes'),
+    unknown: useReadOnly('import'),
+  }
   return null
 }
 
@@ -165,7 +170,7 @@ describe('with a module switched on', () => {
   it('names it in the notice and unlocks only that module', async () => {
     await start()
     expect(screen.getByRole('note')).toHaveTextContent(
-      "Showing your account's data. You can change: Bills. Your name and Reset demo data are not available here yet. Data saved in this browser is not shown or changed."
+      "Showing your account's data. You can change: Bills. Reset demo data is not available here. Data saved in this browser is not shown or changed."
     )
     expect(seen.bills).toEqual({ readOnly: false, lockProps: {} })
     expect(seen.other.readOnly).toBe(true)
@@ -444,5 +449,90 @@ describe('signing out and switching accounts', () => {
     await screen.findByRole('navigation', { name: 'Main navigation' })
     expect(banner()).not.toBeInTheDocument()
     expect(seen.bills.readOnly).toBe(false)
+  })
+})
+
+describe('edits that were not confirmed', () => {
+  const BEFORE = { title: 'House rent', amount: 15000 }
+  const edit = (values, key = 'bills:b-rent') =>
+    act(() => seen.writes.edit({ module: 'bills', key, path: `/bills/${key.split(':')[1]}`, before: BEFORE, values }))
+  const bodies = (server) =>
+    server.fetch.mock.calls.filter(([, init]) => init.method === 'PATCH').map(([, init]) => JSON.parse(init.body))
+
+  it('sends the field again when it is changed back to what the form opened with', async () => {
+    const { server } = await start()
+    server.change = offline
+    await expect(edit({ ...BEFORE, amount: 16000 })).resolves.toMatchObject({ status: 'failed' })
+    server.change = () => ok({ bill: {} })
+    await expect(edit({ ...BEFORE })).resolves.toMatchObject({ status: 'saved' })
+    expect(bodies(server)).toEqual([{ amount: 16000 }, { amount: 15000 }])
+  })
+
+  it('sends the same value again, so an unconfirmed save is not left unsaved', async () => {
+    const { server } = await start()
+    server.change = () => refused(500, 'INTERNAL_ERROR')
+    await edit({ ...BEFORE, amount: 16000 })
+    server.change = () => ok({ bill: {} })
+    await edit({ ...BEFORE, amount: 16000 })
+    expect(bodies(server)).toEqual([{ amount: 16000 }, { amount: 16000 }])
+  })
+
+  it('forgets the fields once an edit of the item is confirmed', async () => {
+    const { server } = await start()
+    server.change = offline
+    await edit({ ...BEFORE, amount: 16000 })
+    server.change = () => ok({ bill: {} })
+    await edit({ ...BEFORE })
+    await expect(edit({ ...BEFORE })).resolves.toMatchObject({ status: 'saved', unchanged: true })
+    expect(bodies(server)).toHaveLength(2)
+  })
+
+  it('keeps them through a refused edit, which says nothing about the unconfirmed one', async () => {
+    const { server } = await start()
+    server.change = offline
+    await edit({ ...BEFORE, amount: 16000 })
+    server.change = () => refused(400, 'VALIDATION_ERROR')
+    await edit({ ...BEFORE })
+    server.change = () => ok({ bill: {} })
+    await edit({ ...BEFORE })
+    expect(bodies(server)).toEqual([{ amount: 16000 }, { amount: 15000 }, { amount: 15000 }])
+  })
+
+  it('does not remember a refused edit, or another item', async () => {
+    const { server } = await start()
+    server.change = () => refused(409, 'BILL_ALREADY_PAID')
+    await edit({ ...BEFORE, amount: 16000 })
+    server.change = offline
+    await edit({ ...BEFORE, amount: 17000 }, 'bills:b-power')
+    server.change = () => ok({ bill: {} })
+    await expect(edit({ ...BEFORE })).resolves.toMatchObject({ unchanged: true })
+    await expect(edit({ ...BEFORE }, 'bills:b-power')).resolves.toMatchObject({ status: 'saved' })
+    expect(bodies(server).at(-1)).toEqual({ amount: 15000 })
+  })
+
+  it('forgets everything when the account signs out and another signs in', async () => {
+    const { server, user } = await start()
+    server.change = offline
+    await edit({ ...BEFORE, amount: 16000 })
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out everywhere' }))
+    await screen.findByRole('heading', { level: 1, name: 'Sign in' })
+    server.me = () => ok({ user: RAVI })
+    await user.type(screen.getByLabelText('Email'), RAVI.email)
+    await user.type(screen.getByLabelText('Password'), 'a test passphrase')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await screen.findByRole('navigation', { name: 'Main navigation' })
+    server.fetch.mockClear()
+    await expect(edit({ ...BEFORE })).resolves.toMatchObject({ status: 'saved', unchanged: true })
+    expect(server.fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('a module that is not approved', () => {
+  it('stays locked and is refused even when every approved module is switched on', async () => {
+    const { server } = await start({ modules: ['bills', 'documents', 'subscriptions', 'tasks', 'appointments', 'snoozes', 'activity'] })
+    expect(seen.unknown).toMatchObject({ readOnly: true, lockProps: { disabled: true, title: READ_ONLY_HINT } })
+    await expect(save({ ...PAY, module: 'import' })).resolves.toMatchObject({ status: 'failed' })
+    expect(server.fetch).not.toHaveBeenCalled()
   })
 })
