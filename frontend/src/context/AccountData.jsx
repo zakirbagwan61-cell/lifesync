@@ -13,10 +13,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { DataUnavailable, LoadingData } from '../components/auth/SessionStatus'
+import { createActivityActions } from '../data/activityActions'
 import { createAppointmentActions } from '../data/appointmentActions'
 import { createBillActions } from '../data/billActions'
 import { createDocumentActions } from '../data/documentActions'
 import { loadAccountData } from '../data/loadAccountData'
+import { createReminderActions } from '../data/reminderActions'
 import { createSubscriptionActions } from '../data/subscriptionActions'
 import { createTaskActions } from '../data/taskActions'
 import { WRITABLE_MODULES } from '../data/writableModules'
@@ -34,7 +36,6 @@ const ACTIONS = Object.freeze(
   Object.fromEntries(
     [
       'setUserName',
-      'clearActivity', 'snoozeReminder', 'unsnoozeReminder',
       'resetAllData',
     ].map((name) => [name, ignore])
   )
@@ -218,6 +219,12 @@ export default function AccountData({ children }) {
     [write, edit]
   )
 
+  const reminderActions = useMemo(
+    () => createReminderActions({ api, write, isPending: (key) => pending.current.has(key) }),
+    [api, write]
+  )
+  const activityActions = useMemo(() => createActivityActions({ write }), [write])
+
   // ----- Refresh -----
   // Only while data is on screen: after a failed first load there is Retry, which never waits.
   const ready = state.status === 'ready'
@@ -253,6 +260,8 @@ export default function AccountData({ children }) {
         ...subscriptionActions,
         ...taskActions,
         ...appointmentActions,
+        ...reminderActions,
+        ...activityActions,
       })}
     </AccountWritesContext.Provider>
   )

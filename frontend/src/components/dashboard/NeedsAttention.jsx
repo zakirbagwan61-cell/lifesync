@@ -121,7 +121,7 @@ export default function NeedsAttention({ bills, documents, subscriptions, tasks,
                       aria-label={`Snooze duration for ${r.title}`}
                       value=""
                       onChange={(e) => e.target.value && snooze(r, Number(e.target.value))}
-                      {...snoozeProps}
+                      {...snoozeProps(r)}
                     >
                       <option value="">Snooze</option>
                       <option value="1">1 day</option>

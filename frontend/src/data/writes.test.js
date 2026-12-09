@@ -55,6 +55,9 @@ describe('describeFailure', () => {
     ['TASK_ALREADY_COMPLETED', 'Nothing changed. It was already marked as done.'],
     ['APPOINTMENT_ALREADY_COMPLETED', 'Nothing changed. It was already marked as done.'],
     ['TASK_NOT_COMPLETED', 'Nothing changed. It was already pending.'],
+    ['REMINDER_NOT_FOUND', 'Not snoozed. That reminder no longer exists.'],
+    ['REMINDER_NOT_SNOOZABLE', 'Not snoozed. This reminder is already done or is not due soon enough.'],
+    ['SNOOZE_NOT_FOUND', 'Nothing changed. It was already unsnoozed.'],
     ['APPOINTMENT_NOT_COMPLETED', 'Nothing changed. It was already pending.'],
   ])('says %s changed nothing, and reloads', (code, message) => {
     expect(describeFailure({ status: 409, code })).toMatchObject({ outcome: 'refused', reload: true, message })

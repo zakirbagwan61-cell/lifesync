@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-// In API mode reminder snoozes and the activity history cannot be changed: their controls are shown but
-// disabled. LocalStorage mode must have none of this. What the usable controls do is in the
+// In API mode every control that is not for one of the seven writable modules (bills, documents,
+// subscriptions, tasks, appointments, reminder snoozes and the activity history) is shown but disabled.
+// LocalStorage mode must have none of this. What the usable controls do is in the
 // *Writes.test.jsx files beside this one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import App from '../App'
@@ -14,7 +15,6 @@ import { AppProvider } from '../context/AppContext'
 import { ConfirmProvider } from '../context/ConfirmContext'
 import { ToastProvider } from '../context/ToastContext'
 import { READ_ONLY_HINT } from '../hooks/useReadOnly'
-import useReminderActions from '../hooks/useReminderActions'
 import { appointments, bills, documents, seedStorage, storageFixture, subscriptions, tasks } from '../test/fixtures'
 import { apiAnswers, dataFetch, emptyAnswers, ok } from '../test/apiFixtures'
 import { freezeToday, renderApp } from '../test/render'
@@ -120,26 +120,26 @@ const PLACES = [
     controls: [],
     usable: ['Add appointment', 'Mark as done: Team meeting', 'Edit Team meeting', 'Delete Team meeting'],
   },
-  { place: 'Activity', route: '/activity', controls: ['Clear history'] },
+  { place: 'Activity', route: '/activity', controls: [], usable: ['Clear history'] },
   {
     place: 'Reminders, upcoming',
     route: '/reminders',
-    controls: ['Snooze duration for House rent'],
-    usable: ['Mark done', 'Mark paid', 'Mark renewed'],
+    controls: [],
+    usable: ['Snooze duration for House rent', 'Mark done', 'Mark paid', 'Mark renewed'],
   },
   {
     place: 'Reminders, overdue',
     route: '/reminders',
     tab: /^Overdue/,
-    controls: ['Snooze duration for Mobile recharge'],
-    usable: ['Mark done', 'Mark paid'],
+    controls: [],
+    usable: ['Snooze duration for Mobile recharge', 'Mark done', 'Mark paid'],
   },
-  { place: 'Reminders, snoozed', route: '/reminders', tab: /^Snoozed/, controls: ['Unsnooze'] },
+  { place: 'Reminders, snoozed', route: '/reminders', tab: /^Snoozed/, controls: [], usable: ['Unsnooze'] },
   {
     place: 'Dashboard',
     route: '/',
-    controls: ['Snooze duration for Team meeting'],
-    usable: ['Mark done: Buy groceries', 'Mark paid: Electricity bill'],
+    controls: [],
+    usable: ['Snooze duration for Team meeting', 'Mark done: Buy groceries', 'Mark paid: Electricity bill'],
   },
 ]
 
@@ -155,9 +155,14 @@ const SAFE_NAMES = [
 ]
 
 // The controls API mode leaves usable: Quick Add and everything that changes a bill, a document, a
-// subscription, a task or an appointment.
+// subscription, a task, an appointment, a reminder snooze or the activity history.
 const USABLE = new Set([
   'Quick Add',
+  'Unsnooze',
+  'Clear history',
+  ...[...bills, ...tasks, ...appointments].map(({ title }) => `Snooze duration for ${title}`),
+  ...subscriptions.map(({ name }) => `Snooze duration for ${name}`),
+  ...documents.map(({ type, holder }) => `Snooze duration for ${type} (${holder})`),
   'Add bill',
   'Mark paid',
   ...bills.flatMap(({ title }) => [
@@ -326,25 +331,6 @@ describe('API mode', () => {
     for (const name of ['Bill', 'Task', 'Appointment', 'Subscription', 'Document']) {
       expect(screen.getByRole('button', { name })).toBeEnabled()
     }
-  })
-
-  it('ignores a snooze even when it is called directly', async () => {
-    seedStorage(storageFixture())
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(SESSION))
-    const { result } = renderHook(() => useReminderActions(), { wrapper: signedInWrapper })
-    await waitFor(() => expect(result.current).not.toBeNull())
-    const before = everythingSaved()
-    for (const [kind, sourceId] of [
-      ['task', 't-groceries'],
-      ['appointment', 'a-team'],
-    ]) {
-      const reminder = { id: `${kind}-${sourceId}`, kind, sourceId, title: kind }
-      result.current.snooze(reminder, 1)
-    }
-    result.current.snooze({ id: 'bill-b-power', kind: 'bill', sourceId: 'b-power', title: 'bill' }, 1)
-    result.current.snooze({ id: 'subscription-s-netflix', kind: 'subscription', sourceId: 's-netflix', title: 'sub' }, 1)
-    expect(document.querySelector('.toast')).toBeNull()
-    expect(everythingSaved()).toEqual(before)
   })
 })
 

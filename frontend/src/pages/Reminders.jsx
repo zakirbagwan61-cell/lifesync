@@ -19,8 +19,8 @@ const TABS = [
 ]
 
 export default function Reminders() {
-  const { bills, documents, subscriptions, tasks, appointments, snoozes, unsnoozeReminder } = useApp()
-  const { markDone, snooze, doneProps, snoozeProps } = useReminderActions()
+  const { bills, documents, subscriptions, tasks, appointments, snoozes } = useApp()
+  const { markDone, snooze, unsnooze, doneProps, snoozeProps } = useReminderActions()
 
   const [tab, setTab] = useState('upcoming')
 
@@ -91,7 +91,7 @@ export default function Reminders() {
                 {tab === 'snoozed' && (
                   <div className="reminder-actions">
                     <span className="muted">Until {formatDate(r.snoozedUntil)}</span>
-                    <button className="btn-secondary btn-small" onClick={() => unsnoozeReminder(r.id)} {...snoozeProps}>
+                    <button className="btn-secondary btn-small" onClick={() => unsnooze(r)} {...snoozeProps(r)}>
                       Unsnooze
                     </button>
                   </div>
@@ -114,7 +114,7 @@ export default function Reminders() {
                       aria-label={`Snooze duration for ${r.title}`}
                       value=""
                       onChange={(e) => e.target.value && snooze(r, Number(e.target.value))}
-                      {...snoozeProps}
+                      {...snoozeProps(r)}
                     >
                       <option value="">Snooze</option>
                       <option value="1">1 day</option>

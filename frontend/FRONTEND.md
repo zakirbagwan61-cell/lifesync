@@ -1,7 +1,7 @@
 # LifeSync Frontend: Developer Guide
 
 **Stack:** React 18 + Vite 8, JavaScript, plain CSS, React Router 7, Lucide React, Hooks + Context API.
-**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills, documents, subscriptions, tasks and appointments can be changed there; reminder snoozes and the activity history are read-only.
+**Data:** browser LocalStorage. By default the app makes no API calls. [API mode](#api-mode-and-accounts) adds accounts from the [backend](../backend/BACKEND.md) and shows the account's data. Bills, documents, subscriptions, tasks, appointments, reminder snoozes and the activity history can be changed there; your name and Reset demo data cannot yet.
 
 For a feature overview, see the [project README](../README.md).
 
@@ -219,13 +219,14 @@ When changing a saved data shape, keep existing users' data readable. There is n
 | `data/loadAccountData.js` | Reads the account's seven lists, checks them and copies the fields the pages use |
 | `context/AccountData.jsx` | Loads, keeps in memory and refreshes that data for `useApp()` |
 | `hooks/useReadOnly.js` | Disables the controls of modules that cannot be changed, and all of them while data is stale |
-| `data/writableModules.js` | The modules that can be changed (now: bills, documents, subscriptions, tasks and appointments) |
+| `data/writableModules.js` | The modules that can be changed (now: bills, documents, subscriptions, tasks, appointments, snoozes and activity) |
 | `data/writes.js`, `context/AccountWrites.js` | Outcomes and messages of a save, and the shared write functions |
 | `data/billActions.js`, `hooks/useBillActions.js` | The bill requests, and what the user is told about them |
 | `data/documentActions.js` | The document requests |
 | `data/subscriptionActions.js`, `hooks/useSubscriptionActions.js` | The subscription requests, and what the user is told about them |
 | `data/taskActions.js`, `data/appointmentActions.js`, `hooks/useTaskActions.js` | The task and appointment requests, and what the user is told about them (one hook for both) |
-| `data/timeZone.js` | The step that saves the browser's time zone before a payment or a task's completion |
+| `data/reminderActions.js`, `data/activityActions.js`, `hooks/useReminderActions.js` | The snooze, unsnooze and Clear history requests, and what the user is told about them |
+| `data/timeZone.js` | The step that saves the browser's time zone before a payment, a task's completion or a snooze |
 | `hooks/useSaving.js` | Holds the controls of an item while its change is on its way |
 
 **Routes in API mode:** while signed out, every address leads to `/login` (or `/register`), and the requested page opens after sign-in. While signed in, those two addresses lead to the Dashboard. After a deliberate sign-out the last page is not remembered.
@@ -246,7 +247,7 @@ When changing a saved data shape, keep existing users' data readable. There is n
 **Saving:**
 
 - A change is sent once and never retried. All seven lists are then loaded again. If that load fails, a banner says whether the change was saved, offers Retry and locks changes until a load succeeds.
-- While a bill, document, subscription, task or appointment is being saved, its controls wait, so two changes to it cannot overlap. Different items can be saved at the same time. A form stays open until the server accepts it, and shows the server's field errors. Quick Add cannot switch type until its save has finished.
+- While a bill, document, subscription, task, appointment or reminder is being saved, its controls wait (Clear history waits for itself), so two changes to it cannot overlap. Different items can be saved at the same time. A form stays open until the server accepts it, and shows the server's field errors. Quick Add cannot switch type until its save has finished.
 - An edit sends only the fields that differ from the item as the form opened.
 - No answer, or a server fault, means the change may or may not have been saved, and the message says so. Adding again after that can create a duplicate.
 - **Known limitation, unconfirmed edits:** after such a message the edit form still compares with the item as it opened. Changing a field back to that value and saving sends nothing for it and can close the form, although the server may hold the unconfirmed value; the reloaded list shows what it holds. This affects bills, documents, subscriptions, tasks and appointments and is planned for the final verification step of the integration (Phase E6).
@@ -259,6 +260,9 @@ When changing a saved data shape, keep existing users' data readable. There is n
 - **Renewing twice:** each renewal adds a cycle. After a "may or may not have been saved" message, check the date before renewing again. Renewing the same item in two tabs or devices adds two cycles.
 - **Undo** after renewing puts back the date the server had before. It is refused, with a message, if the loaded date is no longer the renewed one, if the subscription is gone, or while another change to it is being saved. The server cannot make this check, so a change made elsewhere that has not been loaded yet is overwritten. The history keeps "renewed" and adds "updated".
 - **Tasks and appointments:** "Mark as done" always sends *complete* and "Mark as pending" always sends *reopen*, according to what the control showed, so newer data can never turn one into the other. Doing it twice is safe: the server answers 409, and the message says "Nothing changed. It was already marked as done." (or "already pending"). Completing a **task** first saves the browser's time zone to the account, as paying does, because the server dates the completion (`completedAt`) in that zone and the charts and insights use that date. If this step fails, the task is not completed; an unsupported zone name is skipped as for payments. Appointments have no completion date and need no zone step. Appointment times are plain `HH:MM` with no time zone, and an appointment is overdue by its date only.
+- **Snoozing** (1 day, 3 days, 1 week or 1 month, from Reminders or Needs attention) first saves the browser's time zone, like paying, because the server counts the days in the account's zone; if that step fails the snooze is not sent, and an unsupported zone name is tolerated as for payments. A snooze and an unsnooze of one reminder share a key, so they can never be on their way together. The server accepts only an overdue or upcoming reminder: a finished or far-off one is refused (`REMINDER_NOT_SNOOZABLE`), a missing one is `REMINDER_NOT_FOUND`, and both messages reload the data. Snoozing again replaces the earlier snooze.
+- **Unsnoozing** a reminder that is not snoozed (`SNOOZE_NOT_FOUND`) says "Nothing changed" and reloads. **Undo** after a snooze unsnoozes; it is left out when the data could not be loaded again and is refused, with a message, while that reminder is being saved.
+- **Clear history** keeps the confirmation question and has no Undo. The message shows how many entries were removed only when the server says so. Entries the server records while it clears are kept, because the server does both in order; the reload shows them.
 - **Undo** after "Mark done" on Reminders or the Dashboard reopens the item, and is left out when the data could not be loaded again. It is refused, with a message, while another change to that item is being saved (it can be reopened from the Completed filter). The Tasks page has no Undo. The history keeps both "completed" and "reopened", and completing a task again dates it afresh.
 - **Focus:** when a deleted, completed or reopened row leaves the list on the Tasks page, the keyboard focus moves to the page heading.
 - **Request limit:** a save sends the change and then loads all seven lists again (8 requests, 9 when a task is completed), against the server's 300 requests a minute. Completing about 30 tasks within a minute can reach it; changes then lock until Retry works.
@@ -266,7 +270,7 @@ When changing a saved data shape, keep existing users' data readable. There is n
 
 **What differs inside the app:** a notice naming what can be changed, disabled controls for everything else, the greeting name `Friend`, the account name and Sign out in the sidebar, and no Reset demo data button. The error screen's reset works as in local mode, with an added explanation that it deletes this browser's data and not the account's.
 
-**Limits:** reminder snoozes and the activity history cannot be changed. Dates are compared with this computer's date, which can differ from the account's time zone until a payment or a task completion has saved this computer's zone. Quick Add for an appointment opens the Tasks tab rather than Appointments (to be looked at in Phase E6). The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
+**Limits:** your name and Reset demo data cannot be changed in API mode (Phase E6); the notice says so. Dates are compared with this computer's date, which can differ from the account's time zone until a payment, a task completion or a snooze has saved this computer's zone. Quick Add for an appointment opens the Tasks tab rather than Appointments (to be looked at in Phase E6). The backend's storage is temporary, there is no password reset or account settings screen, and a real deployment would need HTTPS and a reverse proxy for `/api`. The route guard only controls what is shown; the backend enforces access.
 
 ---
 
@@ -449,7 +453,7 @@ The checklists below summarise each phase. Some wording has been corrected to ma
   - [x] Documents: add, edit and delete
   - [x] Subscriptions: add, edit, delete, renew, undo and auto-renew
   - [x] Tasks and appointments: add, edit, delete, complete and reopen
-  - [ ] Snoozes and activity
+  - [x] Reminder snooze and unsnooze, and Clear history
 - [ ] Optional: one-time import of existing localStorage data to the server
 
 ---

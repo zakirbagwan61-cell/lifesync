@@ -133,9 +133,17 @@ afterEach(() => {
 })
 
 describe('as shipped', () => {
-  it('can change the five record modules, and not snoozes or activity', async () => {
+  it('can change the five record modules, reminder snoozes and the activity history', async () => {
     const actual = await vi.importActual('../data/writableModules')
-    expect(actual.WRITABLE_MODULES).toEqual(['bills', 'documents', 'subscriptions', 'tasks', 'appointments'])
+    expect(actual.WRITABLE_MODULES).toEqual([
+      'bills',
+      'documents',
+      'subscriptions',
+      'tasks',
+      'appointments',
+      'snoozes',
+      'activity',
+    ])
   })
 })
 
@@ -157,7 +165,7 @@ describe('with a module switched on', () => {
   it('names it in the notice and unlocks only that module', async () => {
     await start()
     expect(screen.getByRole('note')).toHaveTextContent(
-      "Showing your account's data. You can change: Bills. Data saved in this browser is not shown or changed."
+      "Showing your account's data. You can change: Bills. Your name and Reset demo data are not available here yet. Data saved in this browser is not shown or changed."
     )
     expect(seen.bills).toEqual({ readOnly: false, lockProps: {} })
     expect(seen.other.readOnly).toBe(true)

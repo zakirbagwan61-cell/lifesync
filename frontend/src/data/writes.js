@@ -18,8 +18,12 @@ export function changedFields(before, values) {
 const UNCONFIRMED =
   'The server did not confirm this change, so it may or may not have been saved. Check before trying again.'
 
-// Finishing or reopening what is already so: nothing was lost, so it is not called a failure to save.
+// Finishing, reopening, snoozing or unsnoozing what is already so, or no longer possible: nothing was
+// lost, so it is not called a failure to save.
 const ALREADY_SO = {
+  REMINDER_NOT_FOUND: 'Not snoozed. That reminder no longer exists.',
+  REMINDER_NOT_SNOOZABLE: 'Not snoozed. This reminder is already done or is not due soon enough.',
+  SNOOZE_NOT_FOUND: 'Nothing changed. It was already unsnoozed.',
   TASK_ALREADY_COMPLETED: 'Nothing changed. It was already marked as done.',
   APPOINTMENT_ALREADY_COMPLETED: 'Nothing changed. It was already marked as done.',
   TASK_NOT_COMPLETED: 'Nothing changed. It was already pending.',

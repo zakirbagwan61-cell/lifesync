@@ -91,7 +91,7 @@ describe('showing the account', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Signing you in' })).toBeInTheDocument()
     expect(await heading(/good .*, Friend/i)).toBeInTheDocument()
     expect(screen.queryByText(/Browser Name/)).not.toBeInTheDocument()
-    expect(screen.getByRole('note')).toHaveTextContent('You can change: Bills, Documents, Subscriptions, Tasks, Appointments.')
+    expect(screen.getByRole('note')).toHaveTextContent('You can change: Bills, Documents, Subscriptions, Tasks, Appointments, Reminder snoozes, Activity history.')
   })
 
   it('shows nothing of the app while the lists are on their way', async () => {
@@ -447,7 +447,7 @@ describe('refreshing when the tab is looked at again', () => {
 })
 
 describe('the shared data and actions', () => {
-  it('are the same in both modes, and only the actions of the five record modules send anything for an account', async () => {
+  it('are the same in both modes, and only the actions of the seven writable modules send anything for an account', async () => {
     const local = renderHook(() => useApp(), { wrapper: AppProvider })
     const names = Object.keys(local.result.current).sort()
     local.unmount()
@@ -463,7 +463,7 @@ describe('the shared data and actions', () => {
     const requests = fetch.mock.calls.length
     act(() => {
       for (const [name, value] of Object.entries(data)) {
-        if (typeof value === 'function' && !/Bill|Document|Subscription|Renewal|Task|Appointment/.test(name)) value('b-rent', {})
+        if (typeof value === 'function' && !/Bill|Document|Subscription|Renewal|Task|Appointment|[sS]nooze|Activity/.test(name)) value('b-rent', {})
       }
     })
     expect(result.current.bills).toBe(data.bills)

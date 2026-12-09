@@ -395,13 +395,12 @@ describe('API mode', () => {
     })
   })
 
-  it('leaves reminder snoozes and the activity history read-only', async () => {
-    const { server, user } = await start('/reminders')
-    for (const select of screen.getAllByRole('combobox', { name: /Snooze duration/ })) expect(select).toBeDisabled()
+  it('leaves nothing on the Reminders and Activity pages locked', async () => {
+    const { server } = await start('/reminders')
+    for (const select of screen.getAllByRole('combobox', { name: /Snooze duration/ })) expect(select).toBeEnabled()
     await navigate('/activity')
-    expect(button('Clear history')).toBeDisabled()
-    await user.click(button('Clear history'))
-    expect(sent(server)).toEqual([])
+    expect(button('Clear history')).toBeEnabled()
+    expect(sent(server)).toEqual([]) // only looking: their changes are tested in reminderWrites and activityWrites
   })
 })
 

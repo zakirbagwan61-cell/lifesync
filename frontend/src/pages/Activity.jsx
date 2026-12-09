@@ -7,7 +7,11 @@ import EmptyState from '../components/common/EmptyState'
 import { KIND_ICONS, KIND_TONES, describeActivity } from '../utils/display'
 import { MAX_ACTIVITY, activityLink, groupActivityByDay } from '../utils/activity'
 import { useConfirm } from '../context/ConfirmContext'
+import { useToast } from '../context/ToastContext'
+import { CLEAR_ACTIVITY_KEY } from '../data/activityActions'
+import { whenSaved } from '../data/writes'
 import useReadOnly from '../hooks/useReadOnly'
+import useSaving from '../hooks/useSaving'
 
 const TYPES = ['bill', 'document', 'subscription', 'task', 'appointment']
 
@@ -18,7 +22,9 @@ const timeOf = (iso) =>
 export default function Activity() {
   const { activity, clearActivity, bills, documents, subscriptions, tasks, appointments } = useApp()
   const confirm = useConfirm()
-  const { lockProps } = useReadOnly()
+  const { readOnly, lockProps } = useReadOnly('activity')
+  const { isSaving, savingProps } = useSaving()
+  const toast = useToast()
   const [typeFilter, setTypeFilter] = useState('All')
 
   // The log is already newest-first; we only filter it and group it by day.
@@ -27,12 +33,25 @@ export default function Activity() {
   const data = { bills, documents, subscriptions, tasks, appointments }
 
   const handleClear = async () => {
+    if (readOnly || isSaving(CLEAR_ACTIVITY_KEY)) return undefined
     const ok = await confirm({
       title: 'Clear history',
       message: 'Clear all activity history? This cannot be undone.',
       confirmLabel: 'Clear',
     })
-    if (ok) clearActivity()
+    if (!ok || readOnly || isSaving(CLEAR_ACTIVITY_KEY)) return undefined
+    // Nothing is said in LocalStorage mode, as before. In API mode the message waits for the server,
+    // and the count is shown only when it sent one.
+    whenSaved(
+      clearActivity(),
+      (outcome) => {
+        if (!outcome) return
+        const count = outcome.answer?.deleted
+        const removed = Number.isInteger(count) && count >= 0 ? ` ${count} ${count === 1 ? 'entry' : 'entries'} removed.` : ''
+        toast({ message: `Activity history cleared.${removed}` })
+      },
+      ({ message }) => toast({ message })
+    )
   }
 
   return (
@@ -42,7 +61,7 @@ export default function Activity() {
         subtitle="A record of completed payments, tasks and changes."
         action={
           activity.length > 0 && (
-            <button className="btn-danger" onClick={handleClear} {...lockProps}>
+            <button className="btn-danger" onClick={handleClear} {...lockProps} {...savingProps(CLEAR_ACTIVITY_KEY)}>
               <Trash2 size={16} /> Clear history
             </button>
           )

@@ -12,6 +12,7 @@ export default function ReadOnlyNotice() {
       <p>
         <strong>{changeable ? "Showing your account's data." : "Read-only: showing your account's data."}</strong>{' '}
         {changeable && `You can change: ${changeable}. `}
+        {changeable && 'Your name and Reset demo data are not available here yet. '}
         Data saved in this browser is not shown or changed.
       </p>
     </div>

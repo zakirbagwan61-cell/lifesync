@@ -6,7 +6,7 @@ LifeSync helps you keep track of bills, documents, subscriptions, tasks, appoint
 
 ## Status
 
-- **Frontend:** a working React app. By default all data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend and shows the account's data. Only **bills**, **documents**, **subscriptions**, **tasks** and **appointments** can be changed there so far.
+- **Frontend:** a working React app. By default all data is saved in your browser's LocalStorage. An optional [API mode](#api-mode-sign-in) adds sign-in with the backend and shows the account's data. **Bills**, **documents**, **subscriptions**, **tasks**, **appointments**, **reminder snoozes** and the **activity history** can be changed there; your name and Reset demo data cannot yet.
 - **Backend:** an API with accounts and all the modules exists in `backend/`, but it uses **temporary in-memory storage** (all its data is lost on restart), has no database or cloud sync, cannot be deployed yet and **must not hold real data**. The frontend uses it only in API mode, to manage sign-in, to read the account's data and to change its bills, documents, subscriptions, tasks and appointments.
 
 > **Your data and privacy:** everything you enter, **including document numbers such as Aadhaar or PAN**, is stored **unencrypted** in the browser you use. Anyone with access to that browser profile can read it. Clearing the site's data deletes it.
@@ -112,7 +112,7 @@ npm run dev
 
 In bash, use `VITE_DATA_SOURCE=api npm run dev`. To return to the default LocalStorage mode in PowerShell, run `Remove-Item Env:VITE_DATA_SOURCE` and restart the server.
 
-- **Only bills, documents, subscriptions, tasks and appointments can be changed.** Pages show the signed-in account's data. You can add, edit and delete all five, pay and reopen bills, renew subscriptions, finish and reopen tasks and appointments (with Undo from Reminders and the Dashboard) and switch auto-renew; reminder snoozes and the activity history stay read-only and their controls are disabled. A new account is empty. Paying a bill or finishing a task also saves your browser's time zone to the account.
+- **Your name and Reset demo data cannot be changed yet.** Pages show the signed-in account's data. You can add, edit and delete all five, pay and reopen bills, renew subscriptions, finish and reopen tasks and appointments (with Undo from Reminders and the Dashboard) and switch auto-renew; snooze and unsnooze reminders (with Undo) and clear the activity history. A new account is empty. Paying a bill, finishing a task or snoozing a reminder also saves your browser's time zone to the account.
 - **Your browser data does not move to the account.** Data saved in LocalStorage is not shown, uploaded or changed while you are signed in. Only the light or dark theme is still read from and saved there.
 - **Refreshing:** when you return to the tab, the data is loaded again if the last load or refresh finished at least 60 seconds earlier. If that fails, the earlier data stays on screen without a message. Reloading the page always loads it again.
 - **Reset saved data**, offered on the error screen, is separate from your account: after confirmation it deletes the LifeSync data saved in this browser. Nothing in the account changes.
